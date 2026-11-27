@@ -129,6 +129,7 @@ function App() {
   const [active, setActive] = useState('대시보드')
   const [selectedDate, setSelectedDate] = useState(getToday)
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false)
+  const [chartMetric, setChartMetric] = useState<'steps' | 'activity' | 'water'>('steps')
   const [notice, setNotice] = useState('')
   const [records, setRecords] = useState<HealthRecord[]>(loadHealthRecords)
   const [recordFilter, setRecordFilter] = useState('전체')
@@ -235,6 +236,13 @@ function App() {
     return { key, day: ['일', '월', '화', '수', '목', '금', '토'][date.getDay()], minutes: activities.filter((entry) => entry.date === key).reduce((total, entry) => total + entry.minutes, 0) }
   })
   const maxWeekMinutes = Math.max(30, ...weekActivity.map((item) => item.minutes))
+  const chartEntries = weekSteps.map((item, index) => ({
+    ...item,
+    value: chartMetric === 'steps' ? item.steps : chartMetric === 'activity' ? weekActivity[index].minutes : waterEntries.find((entry) => entry.date === item.key)?.ml ?? 0,
+  }))
+  const chartMax = chartMetric === 'steps' ? 10000 : chartMetric === 'activity' ? Math.max(60, ...chartEntries.map((entry) => entry.value)) : Math.max(waterGoal, ...chartEntries.map((entry) => entry.value))
+  const chartUnit = chartMetric === 'steps' ? '걸음' : chartMetric === 'activity' ? '분' : 'ml'
+  const chartName = chartMetric === 'steps' ? '걸음 수' : chartMetric === 'activity' ? '활동 시간' : '수분 섭취'
   const visibleRecords = records
     .filter((record) => recordFilter === '전체' || record.category === recordFilter)
     .filter((record) => `${record.title} ${record.details}`.toLocaleLowerCase().includes(recordSearch.toLocaleLowerCase()))
@@ -500,7 +508,7 @@ function App() {
             <article className="metric-card water-card"><div className="metric-top"><span className="metric-icon water-icon">⌁</span><span className="metric-label">수분 섭취</span><button aria-label="수분 목표 설정" onClick={() => { setWaterGoalDraft(String(waterGoal)); setIsWaterGoalOpen(true) }}>···</button></div><div className="metric-value">{selectedWater.toLocaleString('ko-KR')}<span> ml</span></div><div className="progress-track"><div className="progress-fill water-fill" style={{ width: `${waterProgress}%` }} /></div><div className="metric-foot"><span>목표 {waterGoal.toLocaleString('ko-KR')}ml</span><b>{waterProgress}%</b></div><div className="water-actions"><button aria-label="200ml 빼기" onClick={() => changeWater(-200)}>− 200</button><button aria-label="200ml 추가" onClick={() => changeWater(200)}>＋ 200ml</button></div></article>
           </section>
 
-          <section className="lower-grid"><article className="panel activity-panel"><div className="panel-heading"><div><h2>주간 활동</h2><p>선택한 날짜 기준 최근 7일 걸음 수예요.</p></div><span className="select-small static-label">걸음 수⌄</span></div><div className="chart"><div className="y-labels"><span>10,000</span><span>7,500</span><span>5,000</span><span>2,500</span></div><div className="chart-body"><div className="grid-lines"><i/><i/><i/><i/></div><div className="bars">{weekSteps.map((item) => <div className="bar-column" key={item.key}><div className={`bar ${item.key === selectedDate ? 'bar-active' : ''}`} style={{height:`${Math.min(100, item.steps / 10000 * 100)}%`}}>{item.key === selectedDate && <span className="bar-tip">{item.steps.toLocaleString('ko-KR')}</span>}</div><span className={item.key === selectedDate ? 'day-active' : ''}>{item.day}</span></div>)}</div></div></div></article>
+          <section className="lower-grid"><article className="panel activity-panel"><div className="panel-heading"><div><h2>주간 활동 추이</h2><p>선택한 날짜 기준 최근 7일 {chartName}예요.</p></div><select className="select-small chart-metric-select" aria-label="주간 그래프 지표 선택" value={chartMetric} onChange={(event) => setChartMetric(event.target.value as typeof chartMetric)}><option value="steps">걸음 수</option><option value="activity">활동 시간</option><option value="water">수분 섭취</option></select></div><div className="chart"><div className="y-labels">{[1, 0.75, 0.5, 0.25].map((fraction) => <span key={fraction}>{Math.round(chartMax * fraction).toLocaleString('ko-KR')}</span>)}</div><div className="chart-body"><div className="grid-lines"><i/><i/><i/><i/></div><div className="bars">{chartEntries.map((item) => <div className="bar-column" key={item.key}><div className={`bar ${item.key === selectedDate ? 'bar-active' : ''}`} style={{height:`${Math.min(100, item.value / chartMax * 100)}%`}}>{item.key === selectedDate && <span className="bar-tip">{item.value.toLocaleString('ko-KR')} {chartUnit}</span>}</div><span className={item.key === selectedDate ? 'day-active' : ''}>{item.day}</span></div>)}</div></div></div></article>
             <article className="panel record-panel"><div className="panel-heading"><div><h2>건강 기록</h2><p>최근 업데이트된 기록이에요.</p></div><button className="more-link" onClick={() => setActive('건강기록')}>더보기 <span>→</span></button></div><div className="record-list">{records.slice(0, 3).map((record) => <div className="record-row" key={record.id}><span className={`record-icon ${record.category === '검진' ? 'check' : record.category === '측정' ? 'heart' : record.category === '식사' ? 'meal' : 'other'}`}>{record.category === '검진' ? '✓' : record.category === '측정' ? '♡' : record.category === '식사' ? '⌁' : '＋'}</span><div><b>{record.title}</b><span>{record.details}</span></div><span className="record-date">{record.date.slice(5).replace('-', '.')}</span></div>)}</div><button className="add-record" onClick={() => setIsRecordModalOpen(true)}><span>＋</span> 건강 기록 추가하기</button></article></section>
           <footer className="page-footer">본 화면은 건강 관리를 위한 예시 서비스입니다. 정확한 진단과 치료는 의료 전문가와 상담해 주세요.</footer>
         </div>}
