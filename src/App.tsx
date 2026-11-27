@@ -27,6 +27,7 @@ type ActivityEntry = { id: string; name: string; minutes: number; date: string }
 type SleepEntry = { id: string; date: string; bedtime: string; wakeTime: string; minutes: number }
 type StepEntry = { id: string; date: string; steps: number }
 type WaterEntry = { id: string; date: string; ml: number }
+type AppNotification = { id: string; title: string; message: string; time: string; kind: 'activity' | 'health' | 'water'; read: boolean }
 type HealthArticle = { id: string; category: '활동' | '수면'; title: string; summary: string; content: string; source: string; url: string; tag: string }
 
 const healthArticles: HealthArticle[] = [
@@ -101,6 +102,20 @@ const sampleRecords: HealthRecord[] = [
   { id: 'measure-1', category: '측정', title: '혈압 측정', details: '수축기 118 / 이완기 76 mmHg', date: '2026-11-25' },
   { id: 'meal-1', category: '식사', title: '오늘의 식사', details: '아침 · 균형 잡힌 식사', date: '2026-11-27' },
 ]
+const sampleNotifications: AppNotification[] = [
+  { id: 'water-guide', title: '수분 섭취를 기록해보세요', message: '대시보드에서 하루 섭취량과 목표 진행률을 관리할 수 있어요.', time: '오늘 · 안내', kind: 'water', read: false },
+  { id: 'health-measure-guide', title: '측정 기록을 확인할 수 있어요', message: '건강기록에서 혈압·체중·혈당의 저장 내역과 추이를 살펴보세요.', time: '오늘 · 안내', kind: 'health', read: false },
+  { id: 'activity-guide', title: '활동 기록이 준비되어 있어요', message: '활동관리에서 운동 시간과 최근 기록을 확인해보세요.', time: '어제 · 안내', kind: 'activity', read: true },
+]
+
+function loadNotifications(): AppNotification[] {
+  try {
+    const stored = localStorage.getItem('kb-notifications')
+    return stored ? JSON.parse(stored) as AppNotification[] : sampleNotifications
+  } catch {
+    return sampleNotifications
+  }
+}
 
 function loadHealthRecords(): HealthRecord[] {
   try {
@@ -131,6 +146,8 @@ function App() {
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false)
   const [chartMetric, setChartMetric] = useState<'steps' | 'activity' | 'water'>('steps')
   const [notice, setNotice] = useState('')
+  const [notifications, setNotifications] = useState<AppNotification[]>(loadNotifications)
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const [records, setRecords] = useState<HealthRecord[]>(loadHealthRecords)
   const [recordFilter, setRecordFilter] = useState('전체')
   const [recordSearch, setRecordSearch] = useState('')
@@ -203,10 +220,15 @@ function App() {
     localStorage.setItem('kb-water-goal', String(waterGoal))
   }, [waterGoal])
 
+  useEffect(() => {
+    localStorage.setItem('kb-notifications', JSON.stringify(notifications))
+  }, [notifications])
+
   const today = getToday()
   const selectedSteps = stepEntries.find((entry) => entry.date === selectedDate)?.steps ?? 0
   const selectedWater = waterEntries.find((entry) => entry.date === selectedDate)?.ml ?? 0
   const waterProgress = Math.min(100, Math.round(selectedWater / waterGoal * 100))
+  const unreadNotificationCount = notifications.filter((item) => !item.read).length
   const stepProgress = Math.min(100, Math.round(selectedSteps / goals.steps * 100))
   const dateOptions = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(`${today}T12:00:00`)
@@ -418,6 +440,14 @@ function App() {
     setNotice('수분 목표를 저장했어요.')
   }
 
+  function markNotificationRead(id: string) {
+    setNotifications((current) => current.map((item) => item.id === id ? { ...item, read: true } : item))
+  }
+
+  function markAllNotificationsRead() {
+    setNotifications((current) => current.map((item) => ({ ...item, read: true })))
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -432,7 +462,7 @@ function App() {
       </aside>
 
       <main className="main-content">
-        <header className="topbar"><div className="breadcrumb">마이페이지 <span>/</span> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="알림" onClick={() => setNotice('새로운 알림이 없습니다.')}>♧<i /></button><button className="profile"><span className="avatar">김</span><span>김민지 님</span><span className="chevron">⌄</span></button></div></header>
+        <header className="topbar"><div className="breadcrumb">마이페이지 <span>/</span> <b>{active}</b></div><div className="top-actions"><button className={`icon-button notification-trigger ${isNotificationsOpen ? 'is-open' : ''}`} aria-label={`알림, 읽지 않은 ${unreadNotificationCount}건`} aria-expanded={isNotificationsOpen} onClick={() => setIsNotificationsOpen((open) => !open)}>♧{unreadNotificationCount > 0 && <span className="notification-count">{unreadNotificationCount}</span>}</button>{isNotificationsOpen && <section className="notification-popover" aria-label="알림 센터"><div className="notification-heading"><div><h2>알림</h2><span>{unreadNotificationCount > 0 ? `읽지 않은 알림 ${unreadNotificationCount}개` : '모든 알림을 확인했어요'}</span></div><button onClick={markAllNotificationsRead} disabled={unreadNotificationCount === 0}>모두 읽음</button></div><div className="notification-list">{notifications.length ? notifications.map((item) => <article className={`notification-item ${item.read ? '' : 'unread'}`} key={item.id}><span className={`notification-icon ${item.kind}`}>{item.kind === 'water' ? '⌁' : item.kind === 'health' ? '♡' : '↗'}</span><button className="notification-copy" onClick={() => markNotificationRead(item.id)}><b>{item.title}</b><span>{item.message}</span><small>{item.time}</small></button><button className="notification-remove" aria-label={`${item.title} 삭제`} onClick={() => setNotifications((current) => current.filter((notification) => notification.id !== item.id))}>×</button></article>) : <div className="notification-empty"><span>♧</span><b>새 알림이 없어요</b><p>새로운 안내가 있으면 여기에 표시됩니다.</p></div>}</div><button className="notification-clear" onClick={() => setNotifications([])} disabled={notifications.length === 0}>알림 모두 삭제</button></section>}<button className="profile"><span className="avatar">김</span><span>김민지 님</span><span className="chevron">⌄</span></button></div></header>
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="닫기">×</button></div>}
         {isActivityModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsActivityModalOpen(false) }}><section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY ACTIVITY</span><h2 id="activity-modal-title">활동 기록 추가</h2></div><button className="modal-close" onClick={() => setIsActivityModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">오늘의 움직임을 기록하고 활동 목표를 확인해보세요.</p><form onSubmit={handleAddActivity}><label className="form-field">활동 종류<select value={activityForm.name} onChange={(event) => setActivityForm({ ...activityForm, name: event.target.value })}><option>걷기</option><option>러닝</option><option>자전거</option><option>근력 운동</option><option>요가·스트레칭</option><option>기타</option></select></label><label className="form-field">활동 시간 <span className="goal-unit">분</span><input autoFocus required type="number" min="1" max="300" step="1" value={activityForm.minutes} onChange={(event) => setActivityForm({ ...activityForm, minutes: event.target.value })} /></label><p className="goal-hint">1~300분 사이로 기록할 수 있어요.</p><label className="form-field">날짜<input type="date" required value={activityForm.date} onChange={(event) => setActivityForm({ ...activityForm, date: event.target.value })} /></label><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsActivityModalOpen(false)}>취소</button><button type="submit" className="save-button">활동 저장</button></div></form></section></div>}
         {isSleepModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsSleepModalOpen(false) }}><section className="record-modal sleep-modal" role="dialog" aria-modal="true" aria-labelledby="sleep-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY SLEEP</span><h2 id="sleep-modal-title">수면 기록</h2></div><button className="modal-close" onClick={() => setIsSleepModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">잠든 시간과 일어난 시간을 기록해보세요.</p><form onSubmit={handleSaveSleep}><label className="form-field">기상 날짜<input required type="date" value={sleepForm.date} onChange={(event) => setSleepForm({ ...sleepForm, date: event.target.value })} /></label><div className="sleep-time-fields"><label className="form-field">취침 시간<input required type="time" value={sleepForm.bedtime} onChange={(event) => setSleepForm({ ...sleepForm, bedtime: event.target.value })} /></label><label className="form-field">기상 시간<input required type="time" value={sleepForm.wakeTime} onChange={(event) => setSleepForm({ ...sleepForm, wakeTime: event.target.value })} /></label></div><div className="sleep-preview"><span>기록될 수면 시간</span><strong>{Math.floor(getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) / 60)}시간 {getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) % 60}분</strong></div><p className="goal-hint">날짜별로 한 건의 기록을 저장해요. 같은 날짜의 기록은 새 값으로 바뀝니다.</p><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsSleepModalOpen(false)}>닫기</button><button type="submit" className="save-button">수면 저장</button></div></form><div className="sleep-history"><b>최근 기록</b>{sortedSleepEntries.slice(0, 3).map((entry) => <div className="sleep-history-row" key={entry.id}><span>{entry.date}</span><strong>{Math.floor(entry.minutes / 60)}시간 {entry.minutes % 60}분</strong><button aria-label={`${entry.date} 수면 기록 삭제`} onClick={() => deleteSleep(entry.id)}>삭제</button></div>)}</div></section></div>}
