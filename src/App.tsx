@@ -152,6 +152,9 @@ function App() {
     diastolic: '',
     weight: '',
     bloodSugar: '',
+    mealType: '아침' as '아침' | '점심' | '저녁' | '간식',
+    mealName: '',
+    calories: '',
   })
 
   useEffect(() => {
@@ -227,6 +230,8 @@ function App() {
   }))
   const measurementLatest = measurementPoints[measurementPoints.length - 1]
   const measurementPath = chartPoints.map((point) => `${point.x},${point.y}`).join(' ')
+  const selectedMeals = records.filter((record) => record.category === '식사' && record.date === selectedDate)
+  const selectedMealCalories = selectedMeals.reduce((total, record) => total + Number(record.details.match(/열량\s*(\d+)\s*kcal/i)?.[1] ?? 0), 0)
 
   function openGoalEditor(key: GoalKey) {
     setEditingGoal(key)
@@ -260,7 +265,8 @@ function App() {
       return
     }
     const isMeasurement = recordForm.category === '측정'
-    const title = isMeasurement ? `${recordForm.measurementType} 측정` : recordForm.title.trim()
+    const isMeal = recordForm.category === '식사'
+    const title = isMeasurement ? `${recordForm.measurementType} 측정` : isMeal ? `${recordForm.mealType} 식사` : recordForm.title.trim()
     if (!title) return
 
     let details = recordForm.details.trim() || '세부 내용 없음'
@@ -270,6 +276,8 @@ function App() {
       details = `체중 ${recordForm.weight} kg`
     } else if (isMeasurement && recordForm.measurementType === '혈당') {
       details = `혈당 ${recordForm.bloodSugar} mg/dL`
+    } else if (isMeal) {
+      details = [`메뉴 ${recordForm.mealName.trim()}`, recordForm.calories ? `열량 ${recordForm.calories} kcal` : '', recordForm.details.trim()].filter(Boolean).join(' · ') || '세부 내용 없음'
     }
 
     const record: HealthRecord = {
@@ -280,20 +288,26 @@ function App() {
       date: recordForm.date,
     }
     setRecords((current) => [record, ...current])
-    setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' })
+    setRecordForm({ category: '검진', title: '', details: '', date: getToday(), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '', mealType: '아침', mealName: '', calories: '' })
     setIsRecordModalOpen(false)
     setNotice('건강 기록을 저장했어요.')
   }
 
   function editRecord(record: HealthRecord) {
-    setRecordForm({ category: record.category, title: record.title, details: record.details, date: record.date, measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' })
+    setRecordForm({ category: record.category, title: record.title, details: record.details, date: record.date, measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '', mealType: '아침', mealName: '', calories: '' })
     setEditingRecordId(record.id)
     setIsRecordModalOpen(true)
   }
 
   function openMeasurementForm() {
     setEditingRecordId(null)
-    setRecordForm({ category: '측정', title: '', details: '', date: getToday(), measurementType: selectedMeasurement, systolic: '', diastolic: '', weight: '', bloodSugar: '' })
+    setRecordForm({ category: '측정', title: '', details: '', date: getToday(), measurementType: selectedMeasurement, systolic: '', diastolic: '', weight: '', bloodSugar: '', mealType: '아침', mealName: '', calories: '' })
+    setIsRecordModalOpen(true)
+  }
+
+  function openMealForm() {
+    setEditingRecordId(null)
+    setRecordForm({ category: '식사', title: '', details: '', date: selectedDate, measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '', mealType: '아침', mealName: '', calories: '' })
     setIsRecordModalOpen(true)
   }
 
@@ -384,9 +398,14 @@ function App() {
                 {recordForm.measurementType === '체중' && <label className="form-field">체중<input autoFocus required type="number" min="1" max="300" step="0.1" placeholder="예: 65.5" value={recordForm.weight} onChange={(event) => setRecordForm({ ...recordForm, weight: event.target.value })} /><span className="measurement-unit">kg</span></label>}
                 {recordForm.measurementType === '혈당' && <label className="form-field">혈당<input autoFocus required type="number" min="20" max="600" placeholder="예: 95" value={recordForm.bloodSugar} onChange={(event) => setRecordForm({ ...recordForm, bloodSugar: event.target.value })} /><span className="measurement-unit">mg/dL</span></label>}
                 <p className="goal-hint">수치는 측정한 기기나 의료진의 안내에 따라 기록해주세요.</p>
-              </> : <label className="form-field">기록 제목<input autoFocus required maxLength={40} placeholder="예: 건강검진 결과, 오늘의 식사" value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label>}
+              </> : recordForm.category === '식사' ? <>
+                <label className="form-field">식사 구분<select value={recordForm.mealType} onChange={(event) => setRecordForm({ ...recordForm, mealType: event.target.value as typeof recordForm.mealType })}><option>아침</option><option>점심</option><option>저녁</option><option>간식</option></select></label>
+                <label className="form-field">메뉴<input autoFocus required maxLength={60} placeholder="예: 현미밥, 된장국, 생선구이" value={recordForm.mealName} onChange={(event) => setRecordForm({ ...recordForm, mealName: event.target.value })} /></label>
+                <label className="form-field">열량 <span className="optional-label">선택 · kcal</span><input type="number" min="0" max="5000" step="1" placeholder="예: 520" value={recordForm.calories} onChange={(event) => setRecordForm({ ...recordForm, calories: event.target.value })} /></label>
+                <label className="form-field">메모 <span className="optional-label">선택</span><textarea rows={2} maxLength={120} placeholder="식사와 함께 기억할 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>
+              </> : <label className="form-field">기록 제목<input autoFocus required maxLength={40} placeholder="예: 건강검진 결과" value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label>}
               <label className="form-field">날짜<input type="date" required value={recordForm.date} onChange={(event) => setRecordForm({ ...recordForm, date: event.target.value })} /></label>
-              {recordForm.category !== '측정' && <label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} placeholder="수치나 기억해둘 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>}
+              {recordForm.category !== '측정' && recordForm.category !== '식사' && <label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} placeholder="수치나 기억해둘 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>}
               </>}
               <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }}>취소</button><button type="submit" className="save-button">{editingRecordId ? '수정 저장' : '기록 저장'}</button></div>
             </form>
@@ -416,7 +435,8 @@ function App() {
           <section className="activity-content-grid"><article className="panel activity-week-panel"><div className="panel-heading"><div><h2>주간 활동 시간</h2><p>선택한 날짜 기준 최근 7일의 기록이에요.</p></div><span className="activity-unit-label">분</span></div><div className="activity-week-bars">{weekActivity.map((item) => <div className="activity-week-column" key={item.key}><b>{item.minutes || ''}</b><div className="activity-week-track"><i style={{ height: `${item.minutes ? Math.max(5, item.minutes / maxWeekMinutes * 100) : 0}%` }} /></div><span className={item.key === selectedDate ? 'today' : ''}>{item.day}</span></div>)}</div></article><article className="panel activity-goal-panel"><div className="panel-heading"><div><h2>활동 목표</h2><p>나에게 맞는 하루 목표를 설정해보세요.</p></div><button className="more-link" onClick={() => openGoalEditor('activityMinutes')}>수정</button></div><div className="activity-goal-value">{selectedMinutes}<span> / {goals.activityMinutes}분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{ width: `${activityProgress}%` }} /></div><p className="goal-hint">{activityProgress >= 100 ? '선택한 날짜에 목표를 달성했어요.' : `${Math.max(0, goals.activityMinutes - selectedMinutes)}분 더 움직이면 선택일 목표를 달성해요.`}</p></article></section>
           <section className="activity-log-panel panel"><div className="panel-heading"><div><h2>활동 기록</h2><p>저장한 활동을 날짜순으로 확인해보세요.</p></div><span className="activity-unit-label">{sortedActivities.length}건</span></div>{sortedActivities.length ? <div className="activity-log-list">{sortedActivities.map((entry) => <article className="activity-log-row" key={entry.id}><span className="activity-log-icon">↗</span><div><b>{entry.name}</b><time>{entry.date}</time></div><strong>{entry.minutes}<small>분</small></strong><button aria-label={`${entry.name} 기록 삭제`} onClick={() => deleteActivity(entry.id)}>삭제</button></article>)}</div> : <div className="records-empty"><span>↗</span><b>아직 활동 기록이 없어요</b><p>활동 기록을 추가해 오늘의 움직임을 남겨보세요.</p></div>}</section>
         </div> : active === '건강기록' ? <div className="page-wrap records-page">
-          <section className="records-title"><div><div className="eyebrow">MY HEALTH</div><h1>건강 기록</h1><p>기록을 모아보고 나의 건강 변화를 확인해보세요.</p></div><button className="save-button records-add" onClick={() => { setEditingRecordId(null); setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' }); setIsRecordModalOpen(true) }}>＋ 기록 추가</button></section>
+          <section className="records-title"><div><div className="eyebrow">MY HEALTH</div><h1>건강 기록</h1><p>기록을 모아보고 나의 건강 변화를 확인해보세요.</p></div><button className="save-button records-add" onClick={() => { setEditingRecordId(null); setRecordForm({ category: '검진', title: '', details: '', date: getToday(), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '', mealType: '아침', mealName: '', calories: '' }); setIsRecordModalOpen(true) }}>＋ 기록 추가</button></section>
+          <section className="meal-summary"><div><span>MEAL LOG · {selectedDateLabel}</span><h2>오늘 식사 기록</h2><p>입력한 메뉴와 열량을 한눈에 확인해보세요.</p></div><div className="meal-summary-stat"><b>{selectedMeals.length}</b><span>끼니</span></div><div className="meal-summary-stat"><b>{selectedMealCalories.toLocaleString('ko-KR')}</b><span>입력한 kcal</span></div><button className="meal-summary-add" onClick={openMealForm}>＋ 식사 기록</button></section>
           <section className="measurement-trend-panel"><div className="measurement-trend-header"><div><span className="modal-eyebrow">HEALTH MEASUREMENTS</span><h2>건강 측정 추이</h2><p>저장한 측정 수치를 날짜순으로 비교해보세요.</p></div><button className="measurement-add-button" onClick={openMeasurementForm}>＋ 측정 기록</button></div><div className="measurement-trend-controls">{(['혈압', '체중', '혈당'] as MeasurementKind[]).map((kind) => <button key={kind} className={selectedMeasurement === kind ? 'active' : ''} onClick={() => setSelectedMeasurement(kind)}>{kind}</button>)}</div>{measurementLatest ? <div className="measurement-trend-content"><div className="measurement-latest"><span>최근 기록 · {measurementLatest.record.date}</span><strong>{measurementLatest.values[0]}{selectedMeasurement === '혈압' ? <small> / {measurementLatest.values[1]}</small> : null}<small> {measurementUnit}</small></strong><span>{measurementPoints.length}건의 기록</span></div><div className="measurement-chart-wrap"><div className="measurement-chart-legend"><span>{selectedMeasurement === '혈압' ? '수축기 혈압' : selectedMeasurement}</span><small>최근 {measurementPoints.length}회</small></div><svg className="measurement-chart" viewBox="0 0 600 190" role="img" aria-label={`${selectedMeasurement} 최근 측정 추이`}><line x1="35" y1="45" x2="565" y2="45"/><line x1="35" y1="95" x2="565" y2="95"/><line x1="35" y1="145" x2="565" y2="145"/>{chartPoints.length > 1 && <polyline points={measurementPath} />}{chartPoints.map((point) => <g key={point.record.id}><circle cx={point.x} cy={point.y} r="5"/><text x={point.x} y="174" textAnchor="middle">{point.record.date.slice(5).replace('-', '.')}</text><title>{`${point.record.date}: ${point.values.join(' / ')} ${measurementUnit}`}</title></g>)}</svg><p className="measurement-chart-note">그래프는 기록된 값의 흐름을 보여줍니다. 수치 해석과 건강 상담은 의료 전문가에게 문의하세요.</p></div></div> : <div className="measurement-empty"><span>⌁</span><b>{selectedMeasurement} 기록이 아직 없어요</b><p>수치를 기록하면 날짜별 변화를 그래프로 확인할 수 있어요.</p><button onClick={openMeasurementForm}>측정 기록 추가하기</button></div>}</section>
           <section className="records-toolbar"><div className="record-filters">{['전체', '검진', '측정', '식사', '기타'].map((filter) => <button key={filter} className={recordFilter === filter ? 'active' : ''} onClick={() => setRecordFilter(filter)}>{filter === '검진' ? '건강검진' : filter === '측정' ? '건강 측정' : filter}</button>)}</div><label className="record-search"><span>⌕</span><input aria-label="건강 기록 검색" placeholder="기록 검색" value={recordSearch} onChange={(event) => setRecordSearch(event.target.value)} /></label></section>
           <section className="records-summary"><b>{visibleRecords.length}</b>개의 기록</section>
