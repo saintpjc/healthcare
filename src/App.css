@@ -83,3 +83,6 @@
 .save-button{background:#ffd300;color:#1a1a1a}
 .save-button:hover{background:#f0c600}
 @media(max-width:500px){.modal-backdrop{align-items:end;padding:10px}.record-modal{padding:21px;border-radius:16px 16px 10px 10px}.modal-heading h2{font-size:19px}}
+.goal-unit{color:#8a9298;font-weight:400;margin-left:3px}
+.goal-hint{font-size:9px;color:#90989d;margin:-6px 0 2px}
+.goal-modal .form-field input{font-size:16px;font-weight:600}
