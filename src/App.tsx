@@ -53,6 +53,9 @@ function App() {
   const [active, setActive] = useState('대시보드')
   const [notice, setNotice] = useState('')
   const [records, setRecords] = useState<HealthRecord[]>(loadHealthRecords)
+  const [recordFilter, setRecordFilter] = useState('전체')
+  const [recordSearch, setRecordSearch] = useState('')
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null)
   const [goals, setGoals] = useState<ActivityGoals>(loadActivityGoals)
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false)
   const [editingGoal, setEditingGoal] = useState<GoalKey | null>(null)
@@ -79,6 +82,10 @@ function App() {
 
   const stepProgress = Math.min(100, Math.round(6842 / goals.steps * 100))
   const activityProgress = Math.min(100, Math.round(42 / goals.activityMinutes * 100))
+  const visibleRecords = records
+    .filter((record) => recordFilter === '전체' || record.category === recordFilter)
+    .filter((record) => `${record.title} ${record.details}`.toLocaleLowerCase().includes(recordSearch.toLocaleLowerCase()))
+    .sort((a, b) => b.date.localeCompare(a.date))
 
   function openGoalEditor(key: GoalKey) {
     setEditingGoal(key)
@@ -100,6 +107,17 @@ function App() {
 
   function handleAddRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (editingRecordId) {
+      const title = recordForm.title.trim()
+      if (!title) return
+      setRecords((current) => current.map((record) => record.id === editingRecordId
+        ? { ...record, category: recordForm.category, title, details: recordForm.details.trim() || '세부 내용 없음', date: recordForm.date }
+        : record))
+      setEditingRecordId(null)
+      setIsRecordModalOpen(false)
+      setNotice('건강 기록을 수정했어요.')
+      return
+    }
     const isMeasurement = recordForm.category === '측정'
     const title = isMeasurement ? `${recordForm.measurementType} 측정` : recordForm.title.trim()
     if (!title) return
@@ -126,6 +144,18 @@ function App() {
     setNotice('건강 기록을 저장했어요.')
   }
 
+  function editRecord(record: HealthRecord) {
+    setRecordForm({ category: record.category, title: record.title, details: record.details, date: record.date, measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' })
+    setEditingRecordId(record.id)
+    setIsRecordModalOpen(true)
+  }
+
+  function deleteRecord(id: string) {
+    if (!window.confirm('이 건강 기록을 삭제할까요?')) return
+    setRecords((current) => current.filter((record) => record.id !== id))
+    setNotice('건강 기록을 삭제했어요.')
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -144,10 +174,12 @@ function App() {
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="닫기">×</button></div>}
         {isRecordModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsRecordModalOpen(false) }}>
           <section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
-            <div className="modal-heading"><div><span className="modal-eyebrow">MY HEALTH</span><h2 id="record-modal-title">건강 기록 추가</h2></div><button className="modal-close" onClick={() => setIsRecordModalOpen(false)} aria-label="닫기">×</button></div>
+            <div className="modal-heading"><div><span className="modal-eyebrow">MY HEALTH</span><h2 id="record-modal-title">{editingRecordId ? '건강 기록 수정' : '건강 기록 추가'}</h2></div><button className="modal-close" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }} aria-label="닫기">×</button></div>
             <p className="modal-description">건강 변화를 기록하고 나만의 건강 이력을 관리해보세요.</p>
             <form onSubmit={handleAddRecord}>
               <label className="form-field">기록 종류<select value={recordForm.category} onChange={(event) => setRecordForm({ ...recordForm, category: event.target.value as HealthRecord['category'] })}><option value="검진">건강검진</option><option value="측정">건강 측정</option><option value="식사">식사</option><option value="기타">기타</option></select></label>
+              {editingRecordId && <><label className="form-field">기록 제목<input autoFocus required maxLength={40} value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label><label className="form-field">날짜<input type="date" required value={recordForm.date} onChange={(event) => setRecordForm({ ...recordForm, date: event.target.value })} /></label><label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label></>}
+              {!editingRecordId && <>
               {recordForm.category === '측정' ? <>
                 <label className="form-field">측정 항목<select value={recordForm.measurementType} onChange={(event) => setRecordForm({ ...recordForm, measurementType: event.target.value as typeof recordForm.measurementType })}><option value="혈압">혈압</option><option value="체중">체중</option><option value="혈당">혈당</option></select></label>
                 {recordForm.measurementType === '혈압' && <div className="measurement-fields"><label className="form-field">수축기 혈압<input autoFocus required type="number" min="40" max="250" placeholder="예: 120" value={recordForm.systolic} onChange={(event) => setRecordForm({ ...recordForm, systolic: event.target.value })} /><span className="measurement-unit">mmHg</span></label><label className="form-field">이완기 혈압<input required type="number" min="20" max="150" placeholder="예: 80" value={recordForm.diastolic} onChange={(event) => setRecordForm({ ...recordForm, diastolic: event.target.value })} /><span className="measurement-unit">mmHg</span></label></div>}
@@ -157,7 +189,8 @@ function App() {
               </> : <label className="form-field">기록 제목<input autoFocus required maxLength={40} placeholder="예: 건강검진 결과, 오늘의 식사" value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label>}
               <label className="form-field">날짜<input type="date" required value={recordForm.date} onChange={(event) => setRecordForm({ ...recordForm, date: event.target.value })} /></label>
               {recordForm.category !== '측정' && <label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} placeholder="수치나 기억해둘 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>}
-              <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsRecordModalOpen(false)}>취소</button><button type="submit" className="save-button">기록 저장</button></div>
+              </>}
+              <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }}>취소</button><button type="submit" className="save-button">{editingRecordId ? '수정 저장' : '기록 저장'}</button></div>
             </form>
           </section>
         </div>}
@@ -172,7 +205,12 @@ function App() {
             </form>
           </section>
         </div>}
-        <div className="page-wrap">
+        {active === '건강기록' ? <div className="page-wrap records-page">
+          <section className="records-title"><div><div className="eyebrow">MY HEALTH</div><h1>건강 기록</h1><p>기록을 모아보고 나의 건강 변화를 확인해보세요.</p></div><button className="save-button records-add" onClick={() => { setEditingRecordId(null); setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' }); setIsRecordModalOpen(true) }}>＋ 기록 추가</button></section>
+          <section className="records-toolbar"><div className="record-filters">{['전체', '검진', '측정', '식사', '기타'].map((filter) => <button key={filter} className={recordFilter === filter ? 'active' : ''} onClick={() => setRecordFilter(filter)}>{filter === '검진' ? '건강검진' : filter === '측정' ? '건강 측정' : filter}</button>)}</div><label className="record-search"><span>⌕</span><input aria-label="건강 기록 검색" placeholder="기록 검색" value={recordSearch} onChange={(event) => setRecordSearch(event.target.value)} /></label></section>
+          <section className="records-summary"><b>{visibleRecords.length}</b>개의 기록</section>
+          <section className="records-table" aria-label="건강 기록 목록">{visibleRecords.length ? visibleRecords.map((record) => <article className="records-item" key={record.id}><span className={`record-icon ${record.category === '검진' ? 'check' : record.category === '측정' ? 'heart' : record.category === '식사' ? 'meal' : 'other'}`}>{record.category === '검진' ? '✓' : record.category === '측정' ? '♡' : record.category === '식사' ? '⌁' : '＋'}</span><div className="records-item-copy"><div><span className="record-category">{record.category === '검진' ? '건강검진' : record.category === '측정' ? '건강 측정' : record.category}</span><time>{record.date}</time></div><h2>{record.title}</h2><p>{record.details}</p></div><div className="record-item-actions"><button onClick={() => editRecord(record)}>수정</button><button onClick={() => deleteRecord(record.id)}>삭제</button></div></article>) : <div className="records-empty"><span>▤</span><b>조건에 맞는 기록이 없어요</b><p>검색어나 기록 종류를 바꿔보세요.</p></div>}</section>
+        </div> : <div className="page-wrap">
           <section className="welcome-row"><div><div className="eyebrow">2026년 11월 27일 금요일</div><h1>안녕하세요, 민지님 <span className="wave">✦</span></h1><p>오늘도 나를 위한 건강한 하루를 시작해볼까요?</p></div><button className="date-button" onClick={() => setNotice('날짜 선택 기능은 준비 중이에요.')}>▦ <span>이번 주</span>⌄</button></section>
 
           <section className="hero-card"><div className="hero-copy"><span className="hero-tag"><span className="spark">✦</span> 오늘의 건강 리포트</span><h2>꾸준함이 건강을 만들어요</h2><p>이번 주 목표의 <b>72%</b>를 달성했어요.<br/>오늘도 가볍게 움직여 볼까요?</p><button className="hero-cta" onClick={() => setActive('활동관리')}>내 활동 확인하기 <span>→</span></button></div><div className="hero-art" aria-hidden="true"><div className="sun"/><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="person"><span className="head"/><span className="body"/><span className="arm"/></div><div className="plant plant-one">✳</div><div className="plant plant-two">✳</div><div className="art-caption">SMALL STEPS,<br/>HEALTHY DAYS</div></div></section>
@@ -187,7 +225,7 @@ function App() {
           <section className="lower-grid"><article className="panel activity-panel"><div className="panel-heading"><div><h2>주간 활동</h2><p>이번 주 걸음 수 추이를 확인해보세요.</p></div><button className="select-small" onClick={() => setNotice('주간 활동을 표시하고 있어요.')}>걸음 수⌄</button></div><div className="chart"><div className="y-labels"><span>10,000</span><span>7,500</span><span>5,000</span><span>2,500</span></div><div className="chart-body"><div className="grid-lines"><i/><i/><i/><i/></div><div className="bars">{week.map((item, i) => <div className="bar-column" key={item.day}><div className={`bar ${i === 5 ? 'bar-active' : ''}`} style={{height:`${item.value}%`}}>{i === 5 && <span className="bar-tip">9,620</span>}</div><span className={i === 5 ? 'day-active' : ''}>{item.day}</span></div>)}</div></div></div></article>
             <article className="panel record-panel"><div className="panel-heading"><div><h2>건강 기록</h2><p>최근 업데이트된 기록이에요.</p></div><button className="more-link" onClick={() => setActive('건강기록')}>더보기 <span>→</span></button></div><div className="record-list">{records.slice(0, 3).map((record) => <div className="record-row" key={record.id}><span className={`record-icon ${record.category === '검진' ? 'check' : record.category === '측정' ? 'heart' : record.category === '식사' ? 'meal' : 'other'}`}>{record.category === '검진' ? '✓' : record.category === '측정' ? '♡' : record.category === '식사' ? '⌁' : '＋'}</span><div><b>{record.title}</b><span>{record.details}</span></div><span className="record-date">{record.date.slice(5).replace('-', '.')}</span></div>)}</div><button className="add-record" onClick={() => setIsRecordModalOpen(true)}><span>＋</span> 건강 기록 추가하기</button></article></section>
           <footer className="page-footer">본 화면은 건강 관리를 위한 예시 서비스입니다. 정확한 진단과 치료는 의료 전문가와 상담해 주세요.</footer>
-        </div>
+        </div>}
       </main>
     </div>
   )
