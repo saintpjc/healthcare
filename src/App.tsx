@@ -18,6 +18,7 @@ type HealthRecord = {
 type GoalKey = 'steps' | 'activityMinutes'
 type ActivityGoals = Record<GoalKey, number>
 type ActivityEntry = { id: string; name: string; minutes: number; date: string }
+type SleepEntry = { id: string; date: string; bedtime: string; wakeTime: string; minutes: number }
 type HealthArticle = { id: string; category: '활동' | '수면'; title: string; summary: string; content: string; source: string; url: string; tag: string }
 
 const healthArticles: HealthArticle[] = [
@@ -31,6 +32,7 @@ const sampleActivities: ActivityEntry[] = [
   { id: 'walk-1', name: '가벼운 걷기', minutes: 25, date: '2026-11-27' },
   { id: 'stretch-1', name: '아침 스트레칭', minutes: 17, date: '2026-11-27' },
 ]
+const sampleSleep: SleepEntry[] = [{ id: 'sleep-1', date: '2026-11-27', bedtime: '23:10', wakeTime: '06:30', minutes: 440 }]
 
 function getToday() {
   const now = new Date()
@@ -44,6 +46,24 @@ function loadActivities(): ActivityEntry[] {
   } catch {
     return sampleActivities
   }
+}
+
+function loadSleepEntries(): SleepEntry[] {
+  try {
+    const stored = localStorage.getItem('kb-sleep-records')
+    return stored ? JSON.parse(stored) as SleepEntry[] : sampleSleep
+  } catch {
+    return sampleSleep
+  }
+}
+
+function getSleepMinutes(bedtime: string, wakeTime: string) {
+  const [bedHour, bedMinute] = bedtime.split(':').map(Number)
+  const [wakeHour, wakeMinute] = wakeTime.split(':').map(Number)
+  const bed = bedHour * 60 + bedMinute
+  let wake = wakeHour * 60 + wakeMinute
+  if (wake <= bed) wake += 24 * 60
+  return wake - bed
 }
 
 const sampleRecords: HealthRecord[] = [
@@ -87,6 +107,9 @@ function App() {
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null)
   const [goals, setGoals] = useState<ActivityGoals>(loadActivityGoals)
   const [activities, setActivities] = useState<ActivityEntry[]>(loadActivities)
+  const [sleepEntries, setSleepEntries] = useState<SleepEntry[]>(loadSleepEntries)
+  const [isSleepModalOpen, setIsSleepModalOpen] = useState(false)
+  const [sleepForm, setSleepForm] = useState({ date: getToday(), bedtime: '23:00', wakeTime: '06:30' })
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false)
   const [activityForm, setActivityForm] = useState({ name: '걷기', minutes: '30', date: getToday() })
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false)
@@ -116,8 +139,17 @@ function App() {
     localStorage.setItem('kb-activities', JSON.stringify(activities))
   }, [activities])
 
+  useEffect(() => {
+    localStorage.setItem('kb-sleep-records', JSON.stringify(sleepEntries))
+  }, [sleepEntries])
+
   const stepProgress = Math.min(100, Math.round(6842 / goals.steps * 100))
   const today = getToday()
+  const sortedSleepEntries = [...sleepEntries].sort((a, b) => b.date.localeCompare(a.date))
+  const currentSleep = sortedSleepEntries.find((entry) => entry.date === today) || sortedSleepEntries[0]
+  const sleepDuration = currentSleep?.minutes ?? 0
+  const sleepHours = Math.floor(sleepDuration / 60)
+  const sleepRemainder = sleepDuration % 60
   const todayMinutes = activities.filter((entry) => entry.date === today).reduce((total, entry) => total + entry.minutes, 0)
   const activityProgress = Math.min(100, Math.round(todayMinutes / goals.activityMinutes * 100))
   const sortedActivities = [...activities].sort((a, b) => b.date.localeCompare(a.date))
@@ -219,6 +251,22 @@ function App() {
     setNotice('활동 기록을 삭제했어요.')
   }
 
+  function handleSaveSleep(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const minutes = getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime)
+    if (minutes < 60 || minutes > 18 * 60) return
+    const entry: SleepEntry = { id: crypto.randomUUID(), ...sleepForm, minutes }
+    setSleepEntries((current) => [entry, ...current.filter((item) => item.date !== entry.date)])
+    setIsSleepModalOpen(false)
+    setNotice('수면 기록을 저장했어요.')
+  }
+
+  function deleteSleep(id: string) {
+    if (!window.confirm('이 수면 기록을 삭제할까요?')) return
+    setSleepEntries((current) => current.filter((entry) => entry.id !== id))
+    setNotice('수면 기록을 삭제했어요.')
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -236,6 +284,7 @@ function App() {
         <header className="topbar"><div className="breadcrumb">마이페이지 <span>/</span> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="알림" onClick={() => setNotice('새로운 알림이 없습니다.')}>♧<i /></button><button className="profile"><span className="avatar">김</span><span>김민지 님</span><span className="chevron">⌄</span></button></div></header>
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="닫기">×</button></div>}
         {isActivityModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsActivityModalOpen(false) }}><section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY ACTIVITY</span><h2 id="activity-modal-title">활동 기록 추가</h2></div><button className="modal-close" onClick={() => setIsActivityModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">오늘의 움직임을 기록하고 활동 목표를 확인해보세요.</p><form onSubmit={handleAddActivity}><label className="form-field">활동 종류<select value={activityForm.name} onChange={(event) => setActivityForm({ ...activityForm, name: event.target.value })}><option>걷기</option><option>러닝</option><option>자전거</option><option>근력 운동</option><option>요가·스트레칭</option><option>기타</option></select></label><label className="form-field">활동 시간 <span className="goal-unit">분</span><input autoFocus required type="number" min="1" max="300" step="1" value={activityForm.minutes} onChange={(event) => setActivityForm({ ...activityForm, minutes: event.target.value })} /></label><p className="goal-hint">1~300분 사이로 기록할 수 있어요.</p><label className="form-field">날짜<input type="date" required value={activityForm.date} onChange={(event) => setActivityForm({ ...activityForm, date: event.target.value })} /></label><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsActivityModalOpen(false)}>취소</button><button type="submit" className="save-button">활동 저장</button></div></form></section></div>}
+        {isSleepModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsSleepModalOpen(false) }}><section className="record-modal sleep-modal" role="dialog" aria-modal="true" aria-labelledby="sleep-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY SLEEP</span><h2 id="sleep-modal-title">수면 기록</h2></div><button className="modal-close" onClick={() => setIsSleepModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">잠든 시간과 일어난 시간을 기록해보세요.</p><form onSubmit={handleSaveSleep}><label className="form-field">기상 날짜<input required type="date" value={sleepForm.date} onChange={(event) => setSleepForm({ ...sleepForm, date: event.target.value })} /></label><div className="sleep-time-fields"><label className="form-field">취침 시간<input required type="time" value={sleepForm.bedtime} onChange={(event) => setSleepForm({ ...sleepForm, bedtime: event.target.value })} /></label><label className="form-field">기상 시간<input required type="time" value={sleepForm.wakeTime} onChange={(event) => setSleepForm({ ...sleepForm, wakeTime: event.target.value })} /></label></div><div className="sleep-preview"><span>기록될 수면 시간</span><strong>{Math.floor(getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) / 60)}시간 {getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) % 60}분</strong></div><p className="goal-hint">날짜별로 한 건의 기록을 저장해요. 같은 날짜의 기록은 새 값으로 바뀝니다.</p><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsSleepModalOpen(false)}>닫기</button><button type="submit" className="save-button">수면 저장</button></div></form><div className="sleep-history"><b>최근 기록</b>{sortedSleepEntries.slice(0, 3).map((entry) => <div className="sleep-history-row" key={entry.id}><span>{entry.date}</span><strong>{Math.floor(entry.minutes / 60)}시간 {entry.minutes % 60}분</strong><button aria-label={`${entry.date} 수면 기록 삭제`} onClick={() => deleteSleep(entry.id)}>삭제</button></div>)}</div></section></div>}
         {isRecordModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsRecordModalOpen(false) }}>
           <section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
             <div className="modal-heading"><div><span className="modal-eyebrow">MY HEALTH</span><h2 id="record-modal-title">{editingRecordId ? '건강 기록 수정' : '건강 기록 추가'}</h2></div><button className="modal-close" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }} aria-label="닫기">×</button></div>
@@ -295,7 +344,7 @@ function App() {
           <section className="metrics-grid">
             <article className="metric-card"><div className="metric-top"><span className="metric-icon mint">↗</span><span className="metric-label">걸음 수</span><button aria-label="걸음 수 목표 설정" onClick={() => openGoalEditor('steps')}>···</button></div><div className="metric-value">6,842<span> 걸음</span></div><div className="progress-track"><div className="progress-fill mint-fill" style={{width:`${stepProgress}%`}}/></div><div className="metric-foot"><span>오늘 목표 {goals.steps.toLocaleString('ko-KR')}걸음</span><b>{stepProgress}%</b></div></article>
             <article className="metric-card"><div className="metric-top"><span className="metric-icon peach">♡</span><span className="metric-label">활동 시간</span><button aria-label="활동 시간 목표 설정" onClick={() => openGoalEditor('activityMinutes')}>···</button></div><div className="metric-value">{todayMinutes}<span> 분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{width:`${activityProgress}%`}}/></div><div className="metric-foot"><span>오늘 목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></div></article>
-            <article className="metric-card"><div className="metric-top"><span className="metric-icon lavender">◷</span><span className="metric-label">수면 시간</span><button aria-label="수면 시간 더보기">···</button></div><div className="metric-value">7<span>시간 </span>20<span>분</span></div><div className="metric-foot sleep-foot"><span>어제보다</span><b className="positive">↑ 35분</b><span>늘었어요</span></div><div className="sleep-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
+            <article className="metric-card"><div className="metric-top"><span className="metric-icon lavender">◷</span><span className="metric-label">수면 시간</span><button aria-label="수면 기록 열기" onClick={() => { setSleepForm({ date: today, bedtime: currentSleep?.bedtime ?? '23:00', wakeTime: currentSleep?.wakeTime ?? '06:30' }); setIsSleepModalOpen(true) }}>···</button></div><div className="metric-value">{sleepHours}<span>시간 </span>{sleepRemainder}<span>분</span></div><div className="metric-foot sleep-foot"><span>{currentSleep ? '최근 기록' : '기록 없음'}</span><b className="positive">{currentSleep?.date ?? '수면 시간을 기록해보세요'}</b></div><div className="sleep-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
           </section>
 
           <section className="lower-grid"><article className="panel activity-panel"><div className="panel-heading"><div><h2>주간 활동</h2><p>이번 주 걸음 수 추이를 확인해보세요.</p></div><button className="select-small" onClick={() => setNotice('주간 활동을 표시하고 있어요.')}>걸음 수⌄</button></div><div className="chart"><div className="y-labels"><span>10,000</span><span>7,500</span><span>5,000</span><span>2,500</span></div><div className="chart-body"><div className="grid-lines"><i/><i/><i/><i/></div><div className="bars">{week.map((item, i) => <div className="bar-column" key={item.day}><div className={`bar ${i === 5 ? 'bar-active' : ''}`} style={{height:`${item.value}%`}}>{i === 5 && <span className="bar-tip">9,620</span>}</div><span className={i === 5 ? 'day-active' : ''}>{item.day}</span></div>)}</div></div></div></article>
