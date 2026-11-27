@@ -61,3 +61,25 @@
 .avatar{background:#fff0a6;color:#333a44}
 .toast{background:#333a44}
 @media(max-width:760px){.nav-item.selected{font-size:0}}
+
+.record-icon.other{background:#fff6c7;color:#6d5700}
+.modal-backdrop{position:fixed;inset:0;z-index:10;background:rgba(25,31,29,.42);display:grid;place-items:center;padding:20px;backdrop-filter:blur(3px)}
+.record-modal{width:min(100%,440px);background:#fff;border-radius:18px;padding:25px;box-shadow:0 24px 80px rgba(25,31,29,.22);text-align:left;animation:modal-in .18s ease-out}
+@keyframes modal-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal-heading{display:flex;align-items:flex-start;justify-content:space-between}
+.modal-eyebrow{font-size:9px;letter-spacing:1.4px;color:#9b8500;font-weight:700}
+.modal-heading h2{font-size:21px;letter-spacing:-.6px;color:#333a44;margin:7px 0 0}
+.modal-close{border:0;border-radius:8px;background:#f5f6f5;color:#707880;font-size:20px;width:31px;height:31px;line-height:1}
+.modal-description{font-size:11px;color:#818791;margin:10px 0 20px}
+.record-modal form{display:grid;gap:13px}
+.form-field{display:grid;gap:6px;font-size:10px;font-weight:600;color:#555b66}
+.form-field input,.form-field select,.form-field textarea{width:100%;border:1px solid #e2e5e3;border-radius:8px;background:#fff;padding:10px 11px;color:#333a44;font:400 11px KB-Pretendard,'Noto Sans KR',sans-serif;outline:none;transition:border-color .15s,box-shadow .15s}
+.form-field textarea{resize:vertical;min-height:68px}
+.form-field input:focus,.form-field select:focus,.form-field textarea:focus{border-color:#c5a900;box-shadow:0 0 0 3px rgba(255,211,0,.19)}
+.optional-label{font-weight:400;color:#a0a6aa;margin-left:4px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+.modal-actions button{border:0;border-radius:8px;padding:10px 16px;font-size:10px;font-weight:600}
+.cancel-button{background:#f2f3f2;color:#66706a}
+.save-button{background:#ffd300;color:#1a1a1a}
+.save-button:hover{background:#f0c600}
+@media(max-width:500px){.modal-backdrop{align-items:end;padding:10px}.record-modal{padding:21px;border-radius:16px 16px 10px 10px}.modal-heading h2{font-size:19px}}
