@@ -26,6 +26,7 @@ type ActivityGoals = Record<GoalKey, number>
 type ActivityEntry = { id: string; name: string; minutes: number; date: string }
 type SleepEntry = { id: string; date: string; bedtime: string; wakeTime: string; minutes: number }
 type StepEntry = { id: string; date: string; steps: number }
+type WaterEntry = { id: string; date: string; ml: number }
 type HealthArticle = { id: string; category: '활동' | '수면'; title: string; summary: string; content: string; source: string; url: string; tag: string }
 
 const healthArticles: HealthArticle[] = [
@@ -58,6 +59,14 @@ function loadStepEntries(): StepEntry[] {
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
     return { id: `demo-step-${key}`, date: key, steps }
   })
+}
+
+function loadWaterEntries(): WaterEntry[] {
+  try {
+    const stored = localStorage.getItem('kb-water-records')
+    if (stored) return JSON.parse(stored) as WaterEntry[]
+  } catch { /* use demo values */ }
+  return [{ id: `demo-water-${getToday()}`, date: getToday(), ml: 800 }]
 }
 
 function loadActivities(): ActivityEntry[] {
@@ -133,6 +142,14 @@ function App() {
   const [activities, setActivities] = useState<ActivityEntry[]>(loadActivities)
   const [sleepEntries, setSleepEntries] = useState<SleepEntry[]>(loadSleepEntries)
   const [stepEntries, setStepEntries] = useState<StepEntry[]>(loadStepEntries)
+  const [waterEntries, setWaterEntries] = useState<WaterEntry[]>(loadWaterEntries)
+  const [waterGoal, setWaterGoal] = useState(() => {
+    const stored = localStorage.getItem('kb-water-goal')
+    const value = stored ? Number(stored) : 2000
+    return Number.isInteger(value) && value >= 500 && value <= 5000 ? value : 2000
+  })
+  const [isWaterGoalOpen, setIsWaterGoalOpen] = useState(false)
+  const [waterGoalDraft, setWaterGoalDraft] = useState('2000')
   const [isStepsModalOpen, setIsStepsModalOpen] = useState(false)
   const [stepsForm, setStepsForm] = useState({ date: getToday(), steps: '6842' })
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false)
@@ -177,8 +194,18 @@ function App() {
     localStorage.setItem('kb-step-records', JSON.stringify(stepEntries))
   }, [stepEntries])
 
+  useEffect(() => {
+    localStorage.setItem('kb-water-records', JSON.stringify(waterEntries))
+  }, [waterEntries])
+
+  useEffect(() => {
+    localStorage.setItem('kb-water-goal', String(waterGoal))
+  }, [waterGoal])
+
   const today = getToday()
   const selectedSteps = stepEntries.find((entry) => entry.date === selectedDate)?.steps ?? 0
+  const selectedWater = waterEntries.find((entry) => entry.date === selectedDate)?.ml ?? 0
+  const waterProgress = Math.min(100, Math.round(selectedWater / waterGoal * 100))
   const stepProgress = Math.min(100, Math.round(selectedSteps / goals.steps * 100))
   const dateOptions = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(`${today}T12:00:00`)
@@ -365,6 +392,24 @@ function App() {
     setNotice('걸음 수 기록을 삭제했어요.')
   }
 
+  function changeWater(amount: number) {
+    setWaterEntries((current) => {
+      const existing = current.find((entry) => entry.date === selectedDate)
+      const nextMl = Math.max(0, (existing?.ml ?? 0) + amount)
+      const entry: WaterEntry = { id: existing?.id ?? crypto.randomUUID(), date: selectedDate, ml: nextMl }
+      return [entry, ...current.filter((item) => item.date !== selectedDate)]
+    })
+  }
+
+  function handleSaveWaterGoal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = Number(waterGoalDraft)
+    if (!Number.isInteger(value) || value < 500 || value > 5000 || value % 100 !== 0) return
+    setWaterGoal(value)
+    setIsWaterGoalOpen(false)
+    setNotice('수분 목표를 저장했어요.')
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -384,6 +429,7 @@ function App() {
         {isActivityModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsActivityModalOpen(false) }}><section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY ACTIVITY</span><h2 id="activity-modal-title">활동 기록 추가</h2></div><button className="modal-close" onClick={() => setIsActivityModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">오늘의 움직임을 기록하고 활동 목표를 확인해보세요.</p><form onSubmit={handleAddActivity}><label className="form-field">활동 종류<select value={activityForm.name} onChange={(event) => setActivityForm({ ...activityForm, name: event.target.value })}><option>걷기</option><option>러닝</option><option>자전거</option><option>근력 운동</option><option>요가·스트레칭</option><option>기타</option></select></label><label className="form-field">활동 시간 <span className="goal-unit">분</span><input autoFocus required type="number" min="1" max="300" step="1" value={activityForm.minutes} onChange={(event) => setActivityForm({ ...activityForm, minutes: event.target.value })} /></label><p className="goal-hint">1~300분 사이로 기록할 수 있어요.</p><label className="form-field">날짜<input type="date" required value={activityForm.date} onChange={(event) => setActivityForm({ ...activityForm, date: event.target.value })} /></label><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsActivityModalOpen(false)}>취소</button><button type="submit" className="save-button">활동 저장</button></div></form></section></div>}
         {isSleepModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsSleepModalOpen(false) }}><section className="record-modal sleep-modal" role="dialog" aria-modal="true" aria-labelledby="sleep-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY SLEEP</span><h2 id="sleep-modal-title">수면 기록</h2></div><button className="modal-close" onClick={() => setIsSleepModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">잠든 시간과 일어난 시간을 기록해보세요.</p><form onSubmit={handleSaveSleep}><label className="form-field">기상 날짜<input required type="date" value={sleepForm.date} onChange={(event) => setSleepForm({ ...sleepForm, date: event.target.value })} /></label><div className="sleep-time-fields"><label className="form-field">취침 시간<input required type="time" value={sleepForm.bedtime} onChange={(event) => setSleepForm({ ...sleepForm, bedtime: event.target.value })} /></label><label className="form-field">기상 시간<input required type="time" value={sleepForm.wakeTime} onChange={(event) => setSleepForm({ ...sleepForm, wakeTime: event.target.value })} /></label></div><div className="sleep-preview"><span>기록될 수면 시간</span><strong>{Math.floor(getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) / 60)}시간 {getSleepMinutes(sleepForm.bedtime, sleepForm.wakeTime) % 60}분</strong></div><p className="goal-hint">날짜별로 한 건의 기록을 저장해요. 같은 날짜의 기록은 새 값으로 바뀝니다.</p><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsSleepModalOpen(false)}>닫기</button><button type="submit" className="save-button">수면 저장</button></div></form><div className="sleep-history"><b>최근 기록</b>{sortedSleepEntries.slice(0, 3).map((entry) => <div className="sleep-history-row" key={entry.id}><span>{entry.date}</span><strong>{Math.floor(entry.minutes / 60)}시간 {entry.minutes % 60}분</strong><button aria-label={`${entry.date} 수면 기록 삭제`} onClick={() => deleteSleep(entry.id)}>삭제</button></div>)}</div></section></div>}
         {isStepsModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsStepsModalOpen(false) }}><section className="record-modal steps-modal" role="dialog" aria-modal="true" aria-labelledby="steps-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY STEPS</span><h2 id="steps-modal-title">걸음 수 기록</h2></div><button className="modal-close" onClick={() => setIsStepsModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">기기에서 확인한 하루 걸음 수를 입력해보세요.</p><form onSubmit={handleSaveSteps}><label className="form-field">날짜<input required type="date" value={stepsForm.date} onChange={(event) => setStepsForm({ ...stepsForm, date: event.target.value })} /></label><label className="form-field">걸음 수<input autoFocus required type="number" min="0" max="50000" step="1" value={stepsForm.steps} onChange={(event) => setStepsForm({ ...stepsForm, steps: event.target.value })} /><span className="measurement-unit">0~50,000걸음</span></label><p className="goal-hint">날짜별 기록은 한 건만 저장되며, 다시 저장하면 최신 값으로 바뀝니다.</p><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsStepsModalOpen(false)}>닫기</button><button type="submit" className="save-button">걸음 수 저장</button></div></form><div className="sleep-history"><b>최근 기록</b>{sortedStepEntries.slice(0, 3).map((entry) => <div className="sleep-history-row" key={entry.id}><span>{entry.date}</span><strong>{entry.steps.toLocaleString('ko-KR')}걸음</strong><button aria-label={`${entry.date} 걸음 수 기록 삭제`} onClick={() => deleteSteps(entry.id)}>삭제</button></div>)}</div></section></div>}
+        {isWaterGoalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsWaterGoalOpen(false) }}><section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="water-goal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY HYDRATION</span><h2 id="water-goal-title">하루 수분 목표</h2></div><button className="modal-close" onClick={() => setIsWaterGoalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">나에게 맞는 하루 목표를 설정해보세요.</p><form onSubmit={handleSaveWaterGoal}><label className="form-field">하루 목표 <span className="goal-unit">ml</span><input autoFocus required type="number" min="500" max="5000" step="100" value={waterGoalDraft} onChange={(event) => setWaterGoalDraft(event.target.value)} /></label><p className="goal-hint">500~5,000ml 사이로 100ml 단위로 설정할 수 있어요.</p><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsWaterGoalOpen(false)}>취소</button><button type="submit" className="save-button">목표 저장</button></div></form></section></div>}
         {isRecordModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsRecordModalOpen(false) }}>
           <section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
             <div className="modal-heading"><div><span className="modal-eyebrow">MY HEALTH</span><h2 id="record-modal-title">{editingRecordId ? '건강 기록 수정' : '건강 기록 추가'}</h2></div><button className="modal-close" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }} aria-label="닫기">×</button></div>
@@ -451,6 +497,7 @@ function App() {
             <article className="metric-card"><div className="metric-top"><span className="metric-icon mint">↗</span><span className="metric-label">걸음 수</span><button className="metric-record-button" aria-label="걸음 수 기록" onClick={() => { setStepsForm({ date: selectedDate, steps: String(selectedSteps) }); setIsStepsModalOpen(true) }}>기록</button><button aria-label="걸음 수 목표 설정" onClick={() => openGoalEditor('steps')}>···</button></div><div className="metric-value">{selectedSteps.toLocaleString('ko-KR')}<span> 걸음</span></div><div className="progress-track"><div className="progress-fill mint-fill" style={{width:`${stepProgress}%`}}/></div><div className="metric-foot"><span>목표 {goals.steps.toLocaleString('ko-KR')}걸음</span><b>{stepProgress}%</b></div></article>
             <article className="metric-card"><div className="metric-top"><span className="metric-icon peach">♡</span><span className="metric-label">활동 시간</span><button aria-label="활동 시간 목표 설정" onClick={() => openGoalEditor('activityMinutes')}>···</button></div><div className="metric-value">{selectedMinutes}<span> 분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{width:`${activityProgress}%`}}/></div><div className="metric-foot"><span>목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></div></article>
             <article className="metric-card"><div className="metric-top"><span className="metric-icon lavender">◷</span><span className="metric-label">수면 시간</span><button aria-label="수면 기록 열기" onClick={() => { setSleepForm({ date: selectedDate, bedtime: currentSleep?.bedtime ?? '23:00', wakeTime: currentSleep?.wakeTime ?? '06:30' }); setIsSleepModalOpen(true) }}>···</button></div><div className="metric-value">{sleepHours}<span>시간 </span>{sleepRemainder}<span>분</span></div><div className="metric-foot sleep-foot"><span>{currentSleep ? '수면 기록' : '기록 없음'}</span><b className="positive">{currentSleep?.date ?? '수면 시간을 기록해보세요'}</b></div><div className="sleep-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
+            <article className="metric-card water-card"><div className="metric-top"><span className="metric-icon water-icon">⌁</span><span className="metric-label">수분 섭취</span><button aria-label="수분 목표 설정" onClick={() => { setWaterGoalDraft(String(waterGoal)); setIsWaterGoalOpen(true) }}>···</button></div><div className="metric-value">{selectedWater.toLocaleString('ko-KR')}<span> ml</span></div><div className="progress-track"><div className="progress-fill water-fill" style={{ width: `${waterProgress}%` }} /></div><div className="metric-foot"><span>목표 {waterGoal.toLocaleString('ko-KR')}ml</span><b>{waterProgress}%</b></div><div className="water-actions"><button aria-label="200ml 빼기" onClick={() => changeWater(-200)}>− 200</button><button aria-label="200ml 추가" onClick={() => changeWater(200)}>＋ 200ml</button></div></article>
           </section>
 
           <section className="lower-grid"><article className="panel activity-panel"><div className="panel-heading"><div><h2>주간 활동</h2><p>선택한 날짜 기준 최근 7일 걸음 수예요.</p></div><span className="select-small static-label">걸음 수⌄</span></div><div className="chart"><div className="y-labels"><span>10,000</span><span>7,500</span><span>5,000</span><span>2,500</span></div><div className="chart-body"><div className="grid-lines"><i/><i/><i/><i/></div><div className="bars">{weekSteps.map((item) => <div className="bar-column" key={item.key}><div className={`bar ${item.key === selectedDate ? 'bar-active' : ''}`} style={{height:`${Math.min(100, item.steps / 10000 * 100)}%`}}>{item.key === selectedDate && <span className="bar-tip">{item.steps.toLocaleString('ko-KR')}</span>}</div><span className={item.key === selectedDate ? 'day-active' : ''}>{item.day}</span></div>)}</div></div></div></article>
