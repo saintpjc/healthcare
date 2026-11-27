@@ -62,6 +62,11 @@ function App() {
     title: '',
     details: '',
     date: new Date().toISOString().slice(0, 10),
+    measurementType: '혈압' as '혈압' | '체중' | '혈당',
+    systolic: '',
+    diastolic: '',
+    weight: '',
+    bloodSugar: '',
   })
 
   useEffect(() => {
@@ -95,17 +100,28 @@ function App() {
 
   function handleAddRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const title = recordForm.title.trim()
+    const isMeasurement = recordForm.category === '측정'
+    const title = isMeasurement ? `${recordForm.measurementType} 측정` : recordForm.title.trim()
     if (!title) return
 
+    let details = recordForm.details.trim() || '세부 내용 없음'
+    if (isMeasurement && recordForm.measurementType === '혈압') {
+      details = `수축기 ${recordForm.systolic} / 이완기 ${recordForm.diastolic} mmHg`
+    } else if (isMeasurement && recordForm.measurementType === '체중') {
+      details = `체중 ${recordForm.weight} kg`
+    } else if (isMeasurement && recordForm.measurementType === '혈당') {
+      details = `혈당 ${recordForm.bloodSugar} mg/dL`
+    }
+
     const record: HealthRecord = {
-      ...recordForm,
-      title,
-      details: recordForm.details.trim() || '세부 내용 없음',
       id: crypto.randomUUID(),
+      category: recordForm.category,
+      title,
+      details,
+      date: recordForm.date,
     }
     setRecords((current) => [record, ...current])
-    setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10) })
+    setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' })
     setIsRecordModalOpen(false)
     setNotice('건강 기록을 저장했어요.')
   }
@@ -132,9 +148,15 @@ function App() {
             <p className="modal-description">건강 변화를 기록하고 나만의 건강 이력을 관리해보세요.</p>
             <form onSubmit={handleAddRecord}>
               <label className="form-field">기록 종류<select value={recordForm.category} onChange={(event) => setRecordForm({ ...recordForm, category: event.target.value as HealthRecord['category'] })}><option value="검진">건강검진</option><option value="측정">건강 측정</option><option value="식사">식사</option><option value="기타">기타</option></select></label>
-              <label className="form-field">기록 제목<input autoFocus required maxLength={40} placeholder="예: 혈압 측정, 건강검진 결과" value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label>
+              {recordForm.category === '측정' ? <>
+                <label className="form-field">측정 항목<select value={recordForm.measurementType} onChange={(event) => setRecordForm({ ...recordForm, measurementType: event.target.value as typeof recordForm.measurementType })}><option value="혈압">혈압</option><option value="체중">체중</option><option value="혈당">혈당</option></select></label>
+                {recordForm.measurementType === '혈압' && <div className="measurement-fields"><label className="form-field">수축기 혈압<input autoFocus required type="number" min="40" max="250" placeholder="예: 120" value={recordForm.systolic} onChange={(event) => setRecordForm({ ...recordForm, systolic: event.target.value })} /><span className="measurement-unit">mmHg</span></label><label className="form-field">이완기 혈압<input required type="number" min="20" max="150" placeholder="예: 80" value={recordForm.diastolic} onChange={(event) => setRecordForm({ ...recordForm, diastolic: event.target.value })} /><span className="measurement-unit">mmHg</span></label></div>}
+                {recordForm.measurementType === '체중' && <label className="form-field">체중<input autoFocus required type="number" min="1" max="300" step="0.1" placeholder="예: 65.5" value={recordForm.weight} onChange={(event) => setRecordForm({ ...recordForm, weight: event.target.value })} /><span className="measurement-unit">kg</span></label>}
+                {recordForm.measurementType === '혈당' && <label className="form-field">혈당<input autoFocus required type="number" min="20" max="600" placeholder="예: 95" value={recordForm.bloodSugar} onChange={(event) => setRecordForm({ ...recordForm, bloodSugar: event.target.value })} /><span className="measurement-unit">mg/dL</span></label>}
+                <p className="goal-hint">수치는 측정한 기기나 의료진의 안내에 따라 기록해주세요.</p>
+              </> : <label className="form-field">기록 제목<input autoFocus required maxLength={40} placeholder="예: 건강검진 결과, 오늘의 식사" value={recordForm.title} onChange={(event) => setRecordForm({ ...recordForm, title: event.target.value })} /></label>}
               <label className="form-field">날짜<input type="date" required value={recordForm.date} onChange={(event) => setRecordForm({ ...recordForm, date: event.target.value })} /></label>
-              <label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} placeholder="수치나 기억해둘 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>
+              {recordForm.category !== '측정' && <label className="form-field">상세 내용 <span className="optional-label">선택</span><textarea rows={3} maxLength={160} placeholder="수치나 기억해둘 내용을 적어주세요." value={recordForm.details} onChange={(event) => setRecordForm({ ...recordForm, details: event.target.value })} /></label>}
               <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsRecordModalOpen(false)}>취소</button><button type="submit" className="save-button">기록 저장</button></div>
             </form>
           </section>
