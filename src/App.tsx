@@ -17,8 +17,27 @@ type HealthRecord = {
 
 type GoalKey = 'steps' | 'activityMinutes'
 type ActivityGoals = Record<GoalKey, number>
+type ActivityEntry = { id: string; name: string; minutes: number; date: string }
 
 const defaultGoals: ActivityGoals = { steps: 10000, activityMinutes: 60 }
+const sampleActivities: ActivityEntry[] = [
+  { id: 'walk-1', name: '가벼운 걷기', minutes: 25, date: '2026-11-27' },
+  { id: 'stretch-1', name: '아침 스트레칭', minutes: 17, date: '2026-11-27' },
+]
+
+function getToday() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function loadActivities(): ActivityEntry[] {
+  try {
+    const stored = localStorage.getItem('kb-activities')
+    return stored ? JSON.parse(stored) as ActivityEntry[] : sampleActivities
+  } catch {
+    return sampleActivities
+  }
+}
 
 const sampleRecords: HealthRecord[] = [
   { id: 'checkup-1', category: '검진', title: '건강검진 결과', details: '일반 건강검진', date: '2026-10-18' },
@@ -57,6 +76,9 @@ function App() {
   const [recordSearch, setRecordSearch] = useState('')
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null)
   const [goals, setGoals] = useState<ActivityGoals>(loadActivityGoals)
+  const [activities, setActivities] = useState<ActivityEntry[]>(loadActivities)
+  const [isActivityModalOpen, setIsActivityModalOpen] = useState(false)
+  const [activityForm, setActivityForm] = useState({ name: '걷기', minutes: '30', date: getToday() })
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false)
   const [editingGoal, setEditingGoal] = useState<GoalKey | null>(null)
   const [goalDraft, setGoalDraft] = useState('')
@@ -80,8 +102,22 @@ function App() {
     localStorage.setItem('kb-activity-goals', JSON.stringify(goals))
   }, [goals])
 
+  useEffect(() => {
+    localStorage.setItem('kb-activities', JSON.stringify(activities))
+  }, [activities])
+
   const stepProgress = Math.min(100, Math.round(6842 / goals.steps * 100))
-  const activityProgress = Math.min(100, Math.round(42 / goals.activityMinutes * 100))
+  const today = getToday()
+  const todayMinutes = activities.filter((entry) => entry.date === today).reduce((total, entry) => total + entry.minutes, 0)
+  const activityProgress = Math.min(100, Math.round(todayMinutes / goals.activityMinutes * 100))
+  const sortedActivities = [...activities].sort((a, b) => b.date.localeCompare(a.date))
+  const weekActivity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setDate(date.getDate() - (6 - index))
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    return { key, day: ['일', '월', '화', '수', '목', '금', '토'][date.getDay()], minutes: activities.filter((entry) => entry.date === key).reduce((total, entry) => total + entry.minutes, 0) }
+  })
+  const maxWeekMinutes = Math.max(30, ...weekActivity.map((item) => item.minutes))
   const visibleRecords = records
     .filter((record) => recordFilter === '전체' || record.category === recordFilter)
     .filter((record) => `${record.title} ${record.details}`.toLocaleLowerCase().includes(recordSearch.toLocaleLowerCase()))
@@ -156,6 +192,22 @@ function App() {
     setNotice('건강 기록을 삭제했어요.')
   }
 
+  function handleAddActivity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const minutes = Number(activityForm.minutes)
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 300) return
+    setActivities((current) => [{ id: crypto.randomUUID(), name: activityForm.name, minutes, date: activityForm.date }, ...current])
+    setIsActivityModalOpen(false)
+    setActivityForm({ name: '걷기', minutes: '30', date: getToday() })
+    setNotice('활동 기록을 저장했어요.')
+  }
+
+  function deleteActivity(id: string) {
+    if (!window.confirm('이 활동 기록을 삭제할까요?')) return
+    setActivities((current) => current.filter((entry) => entry.id !== id))
+    setNotice('활동 기록을 삭제했어요.')
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -172,6 +224,7 @@ function App() {
       <main className="main-content">
         <header className="topbar"><div className="breadcrumb">마이페이지 <span>/</span> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="알림" onClick={() => setNotice('새로운 알림이 없습니다.')}>♧<i /></button><button className="profile"><span className="avatar">김</span><span>김민지 님</span><span className="chevron">⌄</span></button></div></header>
         {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="닫기">×</button></div>}
+        {isActivityModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsActivityModalOpen(false) }}><section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title"><div className="modal-heading"><div><span className="modal-eyebrow">MY ACTIVITY</span><h2 id="activity-modal-title">활동 기록 추가</h2></div><button className="modal-close" onClick={() => setIsActivityModalOpen(false)} aria-label="닫기">×</button></div><p className="modal-description">오늘의 움직임을 기록하고 활동 목표를 확인해보세요.</p><form onSubmit={handleAddActivity}><label className="form-field">활동 종류<select value={activityForm.name} onChange={(event) => setActivityForm({ ...activityForm, name: event.target.value })}><option>걷기</option><option>러닝</option><option>자전거</option><option>근력 운동</option><option>요가·스트레칭</option><option>기타</option></select></label><label className="form-field">활동 시간 <span className="goal-unit">분</span><input autoFocus required type="number" min="1" max="300" step="1" value={activityForm.minutes} onChange={(event) => setActivityForm({ ...activityForm, minutes: event.target.value })} /></label><p className="goal-hint">1~300분 사이로 기록할 수 있어요.</p><label className="form-field">날짜<input type="date" required value={activityForm.date} onChange={(event) => setActivityForm({ ...activityForm, date: event.target.value })} /></label><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setIsActivityModalOpen(false)}>취소</button><button type="submit" className="save-button">활동 저장</button></div></form></section></div>}
         {isRecordModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsRecordModalOpen(false) }}>
           <section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
             <div className="modal-heading"><div><span className="modal-eyebrow">MY HEALTH</span><h2 id="record-modal-title">{editingRecordId ? '건강 기록 수정' : '건강 기록 추가'}</h2></div><button className="modal-close" onClick={() => { setIsRecordModalOpen(false); setEditingRecordId(null) }} aria-label="닫기">×</button></div>
@@ -205,7 +258,12 @@ function App() {
             </form>
           </section>
         </div>}
-        {active === '건강기록' ? <div className="page-wrap records-page">
+        {active === '활동관리' ? <div className="page-wrap activity-page">
+          <section className="records-title"><div><div className="eyebrow">MY ACTIVITY</div><h1>활동관리</h1><p>매일의 움직임을 기록하고 목표까지의 과정을 확인해보세요.</p></div><button className="save-button records-add" onClick={() => setIsActivityModalOpen(true)}>＋ 활동 기록</button></section>
+          <section className="activity-summary-grid"><article className="activity-summary-card"><span>오늘 활동 시간</span><strong>{todayMinutes}<small>분</small></strong><div className="progress-track"><div className="progress-fill peach-fill" style={{ width: `${activityProgress}%` }} /></div><p><span>목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></p></article><article className="activity-summary-card"><span>이번 주 활동 시간</span><strong>{weekActivity.reduce((total, item) => total + item.minutes, 0)}<small>분</small></strong><p className="activity-summary-note">최근 7일 동안 기록한 활동</p></article><button className="activity-summary-card goal-shortcut" onClick={() => openGoalEditor('activityMinutes')}><span>하루 활동 목표</span><strong>{goals.activityMinutes}<small>분</small></strong><p className="activity-summary-note">목표 변경 <span>→</span></p></button></section>
+          <section className="activity-content-grid"><article className="panel activity-week-panel"><div className="panel-heading"><div><h2>주간 활동 시간</h2><p>최근 7일의 활동 기록이에요.</p></div><span className="activity-unit-label">분</span></div><div className="activity-week-bars">{weekActivity.map((item) => <div className="activity-week-column" key={item.key}><b>{item.minutes || ''}</b><div className="activity-week-track"><i style={{ height: `${item.minutes ? Math.max(5, item.minutes / maxWeekMinutes * 100) : 0}%` }} /></div><span className={item.key === today ? 'today' : ''}>{item.day}</span></div>)}</div></article><article className="panel activity-goal-panel"><div className="panel-heading"><div><h2>활동 목표</h2><p>나에게 맞는 하루 목표를 설정해보세요.</p></div><button className="more-link" onClick={() => openGoalEditor('activityMinutes')}>수정</button></div><div className="activity-goal-value">{todayMinutes}<span> / {goals.activityMinutes}분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{ width: `${activityProgress}%` }} /></div><p className="goal-hint">{activityProgress >= 100 ? '오늘 목표를 달성했어요. 멋져요!' : `${Math.max(0, goals.activityMinutes - todayMinutes)}분 더 움직이면 오늘 목표를 달성해요.`}</p></article></section>
+          <section className="activity-log-panel panel"><div className="panel-heading"><div><h2>활동 기록</h2><p>저장한 활동을 날짜순으로 확인해보세요.</p></div><span className="activity-unit-label">{sortedActivities.length}건</span></div>{sortedActivities.length ? <div className="activity-log-list">{sortedActivities.map((entry) => <article className="activity-log-row" key={entry.id}><span className="activity-log-icon">↗</span><div><b>{entry.name}</b><time>{entry.date}</time></div><strong>{entry.minutes}<small>분</small></strong><button aria-label={`${entry.name} 기록 삭제`} onClick={() => deleteActivity(entry.id)}>삭제</button></article>)}</div> : <div className="records-empty"><span>↗</span><b>아직 활동 기록이 없어요</b><p>활동 기록을 추가해 오늘의 움직임을 남겨보세요.</p></div>}</section>
+        </div> : active === '건강기록' ? <div className="page-wrap records-page">
           <section className="records-title"><div><div className="eyebrow">MY HEALTH</div><h1>건강 기록</h1><p>기록을 모아보고 나의 건강 변화를 확인해보세요.</p></div><button className="save-button records-add" onClick={() => { setEditingRecordId(null); setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' }); setIsRecordModalOpen(true) }}>＋ 기록 추가</button></section>
           <section className="records-toolbar"><div className="record-filters">{['전체', '검진', '측정', '식사', '기타'].map((filter) => <button key={filter} className={recordFilter === filter ? 'active' : ''} onClick={() => setRecordFilter(filter)}>{filter === '검진' ? '건강검진' : filter === '측정' ? '건강 측정' : filter}</button>)}</div><label className="record-search"><span>⌕</span><input aria-label="건강 기록 검색" placeholder="기록 검색" value={recordSearch} onChange={(event) => setRecordSearch(event.target.value)} /></label></section>
           <section className="records-summary"><b>{visibleRecords.length}</b>개의 기록</section>
@@ -218,7 +276,7 @@ function App() {
           <section className="section-heading"><div><h2>오늘의 건강 현황</h2><p>나의 건강 습관을 한눈에 확인해보세요.</p></div><button className="text-link" onClick={() => setActive('건강기록')}>전체 기록 보기 <span>→</span></button></section>
           <section className="metrics-grid">
             <article className="metric-card"><div className="metric-top"><span className="metric-icon mint">↗</span><span className="metric-label">걸음 수</span><button aria-label="걸음 수 목표 설정" onClick={() => openGoalEditor('steps')}>···</button></div><div className="metric-value">6,842<span> 걸음</span></div><div className="progress-track"><div className="progress-fill mint-fill" style={{width:`${stepProgress}%`}}/></div><div className="metric-foot"><span>오늘 목표 {goals.steps.toLocaleString('ko-KR')}걸음</span><b>{stepProgress}%</b></div></article>
-            <article className="metric-card"><div className="metric-top"><span className="metric-icon peach">♡</span><span className="metric-label">활동 시간</span><button aria-label="활동 시간 목표 설정" onClick={() => openGoalEditor('activityMinutes')}>···</button></div><div className="metric-value">42<span> 분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{width:`${activityProgress}%`}}/></div><div className="metric-foot"><span>오늘 목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></div></article>
+            <article className="metric-card"><div className="metric-top"><span className="metric-icon peach">♡</span><span className="metric-label">활동 시간</span><button aria-label="활동 시간 목표 설정" onClick={() => openGoalEditor('activityMinutes')}>···</button></div><div className="metric-value">{todayMinutes}<span> 분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{width:`${activityProgress}%`}}/></div><div className="metric-foot"><span>오늘 목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></div></article>
             <article className="metric-card"><div className="metric-top"><span className="metric-icon lavender">◷</span><span className="metric-label">수면 시간</span><button aria-label="수면 시간 더보기">···</button></div><div className="metric-value">7<span>시간 </span>20<span>분</span></div><div className="metric-foot sleep-foot"><span>어제보다</span><b className="positive">↑ 35분</b><span>늘었어요</span></div><div className="sleep-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
           </section>
 
