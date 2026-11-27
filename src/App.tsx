@@ -14,14 +14,14 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#home" aria-label="온핏 홈"><span className="brand-mark">+</span><span>온핏<span className="brand-en">ONFIT</span></span></a>
-        <div className="side-label">MY HEALTH</div>
+        <a className="brand" href="#home" aria-label="KB헬스케어 홈"><span className="brand-mark">KB</span><span>KB헬스케어<span className="brand-en">HEALTHCARE</span></span></a>
+        <div className="side-label">KB HEALTH</div>
         <nav aria-label="주 메뉴">
           {menu.map((item, index) => <button key={item} className={`nav-item ${active === item ? 'selected' : ''}`} onClick={() => setActive(item)}>
             <span className="nav-icon">{['⌂', '▤', '↗', '✳'][index]}</span>{item}{item === '건강정보' && <span className="nav-arrow">↗</span>}
           </button>)}
         </nav>
-        <div className="side-bottom"><div className="help-card"><div className="help-icon">♡</div><strong>건강한 습관을<br/>함께 만들어가요</strong><span>매일 조금씩, 온핏과 함께</span><button onClick={() => setNotice('건강 가이드 페이지를 준비 중이에요.')}>건강 가이드 보기 <span>→</span></button></div><div className="side-footer">© 2026 ONFIT HEALTH</div></div>
+        <div className="side-bottom"><div className="help-card"><div className="help-icon">♡</div><strong>건강한 습관을<br/>함께 만들어가요</strong><span>매일 조금씩, 건강자산을 쌓아요</span><button onClick={() => setNotice('건강 가이드 페이지를 준비 중이에요.')}>건강 가이드 보기 <span>→</span></button></div><div className="side-footer">© 2026 KB HEALTHCARE</div></div>
       </aside>
 
       <main className="main-content">

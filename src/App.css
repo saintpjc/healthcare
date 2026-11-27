@@ -3,3 +3,61 @@
 @media(max-width:1100px){.sidebar{width:210px}.main-content{margin-left:210px}.topbar{padding:0 28px}.page-wrap{padding:30px 28px}.lower-grid{grid-template-columns:1fr}.record-panel{min-height:auto}.hero-art{width:43%}}
 @media(max-width:760px){.sidebar{width:62px;padding:20px 8px}.brand{margin:0 auto 44px}.brand>span:last-child,.side-label,.nav-item:not(.selected),.nav-item.selected{font-size:0}.sidebar nav{gap:8px}.nav-item{justify-content:center;padding:12px 0}.nav-icon{font-size:18px}.nav-arrow,.side-bottom{display:none}.main-content{margin-left:62px}.topbar{height:60px;padding:0 17px}.breadcrumb{font-size:10px}.top-actions{gap:10px}.profile{font-size:0}.profile .chevron{display:none}.page-wrap{padding:25px 16px}.welcome-row h1{font-size:21px}.welcome-row p{font-size:10px}.hero-card{height:195px;padding:20px}.hero-art{opacity:.48;width:53%}.hero-copy h2{font-size:18px}.metrics-grid{grid-template-columns:1fr 1fr}.metric-card:last-child{grid-column:span 2}.lower-grid{grid-template-columns:1fr}.panel{padding:15px}.record-row>div span{font-size:7px}}
 @media(max-width:430px){.date-button{padding:8px}.date-button span{margin:0 4px}.hero-art{width:48%;opacity:.35}.hero-copy p{font-size:9px}.metrics-grid{gap:8px}.metric-card{padding:12px}.metric-value{font-size:19px}}
+
+/* KB Healthcare inspired brand system */
+@font-face{font-family:KB-Pretendard;src:url('https://static.kbhc.co.kr/resource/fonts/Pretendard/Pretendard-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:KB-Pretendard;src:url('https://static.kbhc.co.kr/resource/fonts/Pretendard/Pretendard-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:KB-Pretendard;src:url('https://static.kbhc.co.kr/resource/fonts/Pretendard/Pretendard-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:KB-Pretendard;src:url('https://static.kbhc.co.kr/resource/fonts/Pretendard/Pretendard-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+:root{font-family:KB-Pretendard,'Noto Sans KR',sans-serif;color:#333a44;background:#f7f7f7}
+.sidebar,.topbar,.metric-card,.panel{background:#fff}
+.sidebar{border-color:#ededee}
+.brand{color:#333a44;font-size:18px;letter-spacing:-.65px;gap:9px}
+.brand-mark{width:34px;height:34px;border-radius:50% 50% 50% 14%;background:#ffd300;color:#1a1a1a;font-size:13px;font-weight:700;letter-spacing:-1px}
+.brand-en{color:#777d88;letter-spacing:1.35px;font-size:7px;margin-top:0}
+.side-label{color:#777d88}
+.nav-item{color:#555b66}
+.nav-item:hover{background:#faf8ef}
+.nav-item.selected{background:#fff6c7;color:#1a1a1a}
+.nav-item.selected .nav-icon{color:#1a1a1a}
+.help-card{background:#faf8ef}
+.help-icon{background:#fff0a6;color:#333a44}
+.help-card button{color:#333a44}
+.side-footer{color:#818791}
+.topbar{border-color:#ededee}
+.welcome-row h1,.section-heading h2,.panel-heading h2{color:#333a44}
+.hero-card{background:#ffd300}
+.hero-tag,.hero-copy p,.hero-copy p b{color:#333a44}
+.hero-copy h2{color:#1a1a1a}
+.hero-cta{background:#1a1a1a;color:#fff}
+.hero-art{background:linear-gradient(120deg,#ffd300 10%,#ffdc35 100%)}
+.sun{background:#fff2b4;opacity:.9}
+.orbit-one{border-color:#9b7c00}
+.orbit-two{border-color:#c29d00}
+.head,.arm{background:#c58c66}
+.body{background:#333a44}
+.plant{color:#4e6958}
+.art-caption{color:#695711}
+.metric-icon.mint{background:#fff3b5;color:#6d5700}
+.metric-icon.peach{background:#fff0e8;color:#c87a4d}
+.metric-icon.lavender{background:#eff1f4;color:#596472}
+.mint-fill{background:#ffd300}
+.peach-fill{background:#e6a47e}
+.metric-foot b{color:#6d5700}
+.sleep-bars i{background:#e3e5e8}
+.sleep-bars i:nth-child(5n){background:#777d88}
+.bar{background:#ffe98a}
+.bar-active{background:#333a44}
+.day-active{color:#333a44}
+.bar-tip{background:#333a44}
+.record-icon.check{background:#fff3b5;color:#6d5700}
+.record-icon.heart{background:#fff0e8;color:#c87a4d}
+.record-icon.meal{background:#eff1f4;color:#596472}
+.record-status{background:#fff6c7;color:#6d5700}
+.add-record span{color:#8c7100}
+.date-button,.select-small{color:#555b66;border-color:#d7d7d7}
+.text-link,.more-link{color:#555b66}
+.breadcrumb b,.profile{color:#333a44}
+.avatar{background:#fff0a6;color:#333a44}
+.toast{background:#333a44}
+@media(max-width:760px){.nav-item.selected{font-size:0}}
