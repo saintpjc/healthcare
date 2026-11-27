@@ -18,6 +18,13 @@ type HealthRecord = {
 type GoalKey = 'steps' | 'activityMinutes'
 type ActivityGoals = Record<GoalKey, number>
 type ActivityEntry = { id: string; name: string; minutes: number; date: string }
+type HealthArticle = { id: string; category: '활동' | '수면'; title: string; summary: string; content: string; source: string; url: string; tag: string }
+
+const healthArticles: HealthArticle[] = [
+  { id: 'move', category: '활동', title: '일주일에 조금씩 움직여요', summary: '성인 신체활동은 한 번에 몰아서 하기보다 일주일에 나눠 실천할 수 있어요.', content: '영국 NHS는 19~64세 성인에게 주당 150분 이상의 중강도 유산소 활동 또는 75분 이상의 고강도 활동을 안내합니다. 근력 운동도 주 2일 이상 권장하며, 운동을 오래 쉬었거나 건강 문제가 있다면 현재 상태에 맞는 활동을 의료진과 상의하세요.', source: 'NHS 신체활동 가이드', url: 'https://www.nhs.uk/live-well/exercise/physical-activity-guidelines-for-adults-aged-19-to-64/', tag: '작은 실천부터' },
+  { id: 'sleep', category: '수면', title: '나이에 맞는 수면 시간을 확인해요', summary: '필요한 수면 시간은 나이에 따라 달라요. 수면 문제가 계속되면 전문가와 상담하세요.', content: '미국 CDC는 18~60세 성인에게 하루 7시간 이상 수면을 안내합니다. 수면 시간뿐 아니라 수면의 질도 중요하며, 수면에 어려움이 있다면 의료 전문가와 상담할 수 있습니다. 개인의 수면 필요량은 나이에 따라 다릅니다.', source: 'CDC 수면 안내', url: 'https://www.cdc.gov/sleep/about/index.html', tag: '수면 건강' },
+  { id: 'walk', category: '활동', title: '짧은 걷기도 활동량에 더해져요', summary: '걷기는 일상에서 시작하기 쉬운 신체활동 중 하나예요.', content: 'NHS는 빠르게 걷는 10분 산책도 주간 신체활동량에 포함될 수 있다고 안내합니다. 본인에게 편안한 속도와 거리부터 시작하고, 운동 중 불편함이나 건강 우려가 있다면 의료진의 조언을 따르세요.', source: 'NHS 걷기 건강 가이드', url: 'https://www.nhs.uk/live-well/exercise/walking-for-health/', tag: '일상 속 걷기' },
+]
 
 const defaultGoals: ActivityGoals = { steps: 10000, activityMinutes: 60 }
 const sampleActivities: ActivityEntry[] = [
@@ -74,6 +81,9 @@ function App() {
   const [records, setRecords] = useState<HealthRecord[]>(loadHealthRecords)
   const [recordFilter, setRecordFilter] = useState('전체')
   const [recordSearch, setRecordSearch] = useState('')
+  const [healthFilter, setHealthFilter] = useState('전체')
+  const [healthSearch, setHealthSearch] = useState('')
+  const [openArticleId, setOpenArticleId] = useState<string | null>(null)
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null)
   const [goals, setGoals] = useState<ActivityGoals>(loadActivityGoals)
   const [activities, setActivities] = useState<ActivityEntry[]>(loadActivities)
@@ -122,6 +132,7 @@ function App() {
     .filter((record) => recordFilter === '전체' || record.category === recordFilter)
     .filter((record) => `${record.title} ${record.details}`.toLocaleLowerCase().includes(recordSearch.toLocaleLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date))
+  const visibleArticles = healthArticles.filter((article) => (healthFilter === '전체' || article.category === healthFilter) && `${article.title} ${article.summary} ${article.content}`.toLocaleLowerCase().includes(healthSearch.toLocaleLowerCase()))
 
   function openGoalEditor(key: GoalKey) {
     setEditingGoal(key)
@@ -258,7 +269,14 @@ function App() {
             </form>
           </section>
         </div>}
-        {active === '활동관리' ? <div className="page-wrap activity-page">
+        {active === '건강정보' ? <div className="page-wrap health-info-page">
+          <section className="records-title"><div><div className="eyebrow">KB HEALTH GUIDE</div><h1>건강정보</h1><p>일상에서 참고할 수 있는 건강 습관 정보를 살펴보세요.</p></div></section>
+          <section className="health-info-banner"><div><span>DAILY HEALTH TIP</span><h2>나에게 맞는 건강 습관을<br/>하나씩 시작해보세요</h2><p>공식 보건 자료를 바탕으로 정리한 생활 건강 정보예요.</p></div><div className="health-info-banner-icon" aria-hidden="true">✳</div></section>
+          <section className="records-toolbar health-info-toolbar"><div className="record-filters">{['전체', '활동', '수면'].map((filter) => <button key={filter} className={healthFilter === filter ? 'active' : ''} onClick={() => setHealthFilter(filter)}>{filter === '전체' ? '전체 정보' : filter}</button>)}</div><label className="record-search"><span>⌕</span><input aria-label="건강정보 검색" placeholder="건강정보 검색" value={healthSearch} onChange={(event) => setHealthSearch(event.target.value)} /></label></section>
+          <section className="health-article-grid">{visibleArticles.map((article) => <article className={`health-article-card ${openArticleId === article.id ? 'expanded' : ''}`} key={article.id}><div className={`health-article-art art-${article.category === '활동' ? 'move' : 'sleep'}`} aria-hidden="true"><span>{article.category === '활동' ? '↗' : '◷'}</span><i/><i/><i/></div><div className="health-article-body"><div className="health-article-meta"><span>{article.category}</span><small>{article.tag}</small></div><h2>{article.title}</h2><p>{article.summary}</p>{openArticleId === article.id && <div className="health-article-detail"><p>{article.content}</p><a href={article.url} target="_blank" rel="noreferrer">출처: {article.source} ↗</a></div>}<button className="health-article-link" onClick={() => setOpenArticleId(openArticleId === article.id ? null : article.id)}>{openArticleId === article.id ? '접기' : '자세히 보기'} <span>{openArticleId === article.id ? '↑' : '→'}</span></button></div></article>)}</section>
+          {!visibleArticles.length && <div className="records-empty health-info-empty"><span>⌕</span><b>검색 결과가 없어요</b><p>다른 검색어를 입력해보세요.</p></div>}
+          <p className="health-info-disclaimer">이 정보는 일반적인 건강 안내이며 개인별 진단이나 치료를 대신하지 않습니다. 건강 상태와 활동 수준에 맞는 조언은 의료 전문가와 상담하세요.</p>
+        </div> : active === '활동관리' ? <div className="page-wrap activity-page">
           <section className="records-title"><div><div className="eyebrow">MY ACTIVITY</div><h1>활동관리</h1><p>매일의 움직임을 기록하고 목표까지의 과정을 확인해보세요.</p></div><button className="save-button records-add" onClick={() => setIsActivityModalOpen(true)}>＋ 활동 기록</button></section>
           <section className="activity-summary-grid"><article className="activity-summary-card"><span>오늘 활동 시간</span><strong>{todayMinutes}<small>분</small></strong><div className="progress-track"><div className="progress-fill peach-fill" style={{ width: `${activityProgress}%` }} /></div><p><span>목표 {goals.activityMinutes}분</span><b>{activityProgress}%</b></p></article><article className="activity-summary-card"><span>이번 주 활동 시간</span><strong>{weekActivity.reduce((total, item) => total + item.minutes, 0)}<small>분</small></strong><p className="activity-summary-note">최근 7일 동안 기록한 활동</p></article><button className="activity-summary-card goal-shortcut" onClick={() => openGoalEditor('activityMinutes')}><span>하루 활동 목표</span><strong>{goals.activityMinutes}<small>분</small></strong><p className="activity-summary-note">목표 변경 <span>→</span></p></button></section>
           <section className="activity-content-grid"><article className="panel activity-week-panel"><div className="panel-heading"><div><h2>주간 활동 시간</h2><p>최근 7일의 활동 기록이에요.</p></div><span className="activity-unit-label">분</span></div><div className="activity-week-bars">{weekActivity.map((item) => <div className="activity-week-column" key={item.key}><b>{item.minutes || ''}</b><div className="activity-week-track"><i style={{ height: `${item.minutes ? Math.max(5, item.minutes / maxWeekMinutes * 100) : 0}%` }} /></div><span className={item.key === today ? 'today' : ''}>{item.day}</span></div>)}</div></article><article className="panel activity-goal-panel"><div className="panel-heading"><div><h2>활동 목표</h2><p>나에게 맞는 하루 목표를 설정해보세요.</p></div><button className="more-link" onClick={() => openGoalEditor('activityMinutes')}>수정</button></div><div className="activity-goal-value">{todayMinutes}<span> / {goals.activityMinutes}분</span></div><div className="progress-track"><div className="progress-fill peach-fill" style={{ width: `${activityProgress}%` }} /></div><p className="goal-hint">{activityProgress >= 100 ? '오늘 목표를 달성했어요. 멋져요!' : `${Math.max(0, goals.activityMinutes - todayMinutes)}분 더 움직이면 오늘 목표를 달성해요.`}</p></article></section>
