@@ -9,6 +9,17 @@ type HealthRecord = {
   details: string
   date: string
 }
+type MeasurementKind = '혈압' | '체중' | '혈당'
+
+function parseMeasurement(details: string, kind: MeasurementKind): number[] | null {
+  if (kind === '혈압') {
+    const match = details.match(/수축기\s*(\d+)\s*\/\s*이완기\s*(\d+)/) ?? details.match(/(\d+)\s*\/\s*(\d+)\s*mmHg/i)
+    return match ? [Number(match[1]), Number(match[2])] : null
+  }
+  const pattern = kind === '체중' ? /체중\s*([\d.]+)\s*kg/i : /혈당\s*(\d+)\s*mg\/dL/i
+  const match = details.match(pattern)
+  return match ? [Number(match[1])] : null
+}
 
 type GoalKey = 'steps' | 'activityMinutes'
 type ActivityGoals = Record<GoalKey, number>
@@ -113,6 +124,7 @@ function App() {
   const [records, setRecords] = useState<HealthRecord[]>(loadHealthRecords)
   const [recordFilter, setRecordFilter] = useState('전체')
   const [recordSearch, setRecordSearch] = useState('')
+  const [selectedMeasurement, setSelectedMeasurement] = useState<MeasurementKind>('혈압')
   const [healthFilter, setHealthFilter] = useState('전체')
   const [healthSearch, setHealthSearch] = useState('')
   const [openArticleId, setOpenArticleId] = useState<string | null>(null)
@@ -198,6 +210,23 @@ function App() {
     .filter((record) => `${record.title} ${record.details}`.toLocaleLowerCase().includes(recordSearch.toLocaleLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date))
   const visibleArticles = healthArticles.filter((article) => (healthFilter === '전체' || article.category === healthFilter) && `${article.title} ${article.summary} ${article.content}`.toLocaleLowerCase().includes(healthSearch.toLocaleLowerCase()))
+  const measurementUnit = selectedMeasurement === '혈압' ? 'mmHg' : selectedMeasurement === '체중' ? 'kg' : 'mg/dL'
+  const measurementPoints = records
+    .filter((record) => record.category === '측정' && record.title.includes(selectedMeasurement))
+    .map((record) => ({ record, values: parseMeasurement(record.details, selectedMeasurement) }))
+    .filter((point): point is { record: HealthRecord; values: number[] } => point.values !== null)
+    .sort((a, b) => a.record.date.localeCompare(b.record.date))
+    .slice(-7)
+  const measurementValues = measurementPoints.map((point) => point.values[0])
+  const measurementMin = measurementValues.length ? Math.min(...measurementValues) : 0
+  const measurementRange = measurementValues.length ? Math.max(1, Math.max(...measurementValues) - measurementMin) : 1
+  const chartPoints = measurementPoints.map((point, index) => ({
+    ...point,
+    x: measurementPoints.length === 1 ? 300 : 40 + index * (520 / (measurementPoints.length - 1)),
+    y: 145 - ((point.values[0] - measurementMin) / measurementRange) * 100,
+  }))
+  const measurementLatest = measurementPoints[measurementPoints.length - 1]
+  const measurementPath = chartPoints.map((point) => `${point.x},${point.y}`).join(' ')
 
   function openGoalEditor(key: GoalKey) {
     setEditingGoal(key)
@@ -259,6 +288,12 @@ function App() {
   function editRecord(record: HealthRecord) {
     setRecordForm({ category: record.category, title: record.title, details: record.details, date: record.date, measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' })
     setEditingRecordId(record.id)
+    setIsRecordModalOpen(true)
+  }
+
+  function openMeasurementForm() {
+    setEditingRecordId(null)
+    setRecordForm({ category: '측정', title: '', details: '', date: getToday(), measurementType: selectedMeasurement, systolic: '', diastolic: '', weight: '', bloodSugar: '' })
     setIsRecordModalOpen(true)
   }
 
@@ -382,6 +417,7 @@ function App() {
           <section className="activity-log-panel panel"><div className="panel-heading"><div><h2>활동 기록</h2><p>저장한 활동을 날짜순으로 확인해보세요.</p></div><span className="activity-unit-label">{sortedActivities.length}건</span></div>{sortedActivities.length ? <div className="activity-log-list">{sortedActivities.map((entry) => <article className="activity-log-row" key={entry.id}><span className="activity-log-icon">↗</span><div><b>{entry.name}</b><time>{entry.date}</time></div><strong>{entry.minutes}<small>분</small></strong><button aria-label={`${entry.name} 기록 삭제`} onClick={() => deleteActivity(entry.id)}>삭제</button></article>)}</div> : <div className="records-empty"><span>↗</span><b>아직 활동 기록이 없어요</b><p>활동 기록을 추가해 오늘의 움직임을 남겨보세요.</p></div>}</section>
         </div> : active === '건강기록' ? <div className="page-wrap records-page">
           <section className="records-title"><div><div className="eyebrow">MY HEALTH</div><h1>건강 기록</h1><p>기록을 모아보고 나의 건강 변화를 확인해보세요.</p></div><button className="save-button records-add" onClick={() => { setEditingRecordId(null); setRecordForm({ category: '검진', title: '', details: '', date: new Date().toISOString().slice(0, 10), measurementType: '혈압', systolic: '', diastolic: '', weight: '', bloodSugar: '' }); setIsRecordModalOpen(true) }}>＋ 기록 추가</button></section>
+          <section className="measurement-trend-panel"><div className="measurement-trend-header"><div><span className="modal-eyebrow">HEALTH MEASUREMENTS</span><h2>건강 측정 추이</h2><p>저장한 측정 수치를 날짜순으로 비교해보세요.</p></div><button className="measurement-add-button" onClick={openMeasurementForm}>＋ 측정 기록</button></div><div className="measurement-trend-controls">{(['혈압', '체중', '혈당'] as MeasurementKind[]).map((kind) => <button key={kind} className={selectedMeasurement === kind ? 'active' : ''} onClick={() => setSelectedMeasurement(kind)}>{kind}</button>)}</div>{measurementLatest ? <div className="measurement-trend-content"><div className="measurement-latest"><span>최근 기록 · {measurementLatest.record.date}</span><strong>{measurementLatest.values[0]}{selectedMeasurement === '혈압' ? <small> / {measurementLatest.values[1]}</small> : null}<small> {measurementUnit}</small></strong><span>{measurementPoints.length}건의 기록</span></div><div className="measurement-chart-wrap"><div className="measurement-chart-legend"><span>{selectedMeasurement === '혈압' ? '수축기 혈압' : selectedMeasurement}</span><small>최근 {measurementPoints.length}회</small></div><svg className="measurement-chart" viewBox="0 0 600 190" role="img" aria-label={`${selectedMeasurement} 최근 측정 추이`}><line x1="35" y1="45" x2="565" y2="45"/><line x1="35" y1="95" x2="565" y2="95"/><line x1="35" y1="145" x2="565" y2="145"/>{chartPoints.length > 1 && <polyline points={measurementPath} />}{chartPoints.map((point) => <g key={point.record.id}><circle cx={point.x} cy={point.y} r="5"/><text x={point.x} y="174" textAnchor="middle">{point.record.date.slice(5).replace('-', '.')}</text><title>{`${point.record.date}: ${point.values.join(' / ')} ${measurementUnit}`}</title></g>)}</svg><p className="measurement-chart-note">그래프는 기록된 값의 흐름을 보여줍니다. 수치 해석과 건강 상담은 의료 전문가에게 문의하세요.</p></div></div> : <div className="measurement-empty"><span>⌁</span><b>{selectedMeasurement} 기록이 아직 없어요</b><p>수치를 기록하면 날짜별 변화를 그래프로 확인할 수 있어요.</p><button onClick={openMeasurementForm}>측정 기록 추가하기</button></div>}</section>
           <section className="records-toolbar"><div className="record-filters">{['전체', '검진', '측정', '식사', '기타'].map((filter) => <button key={filter} className={recordFilter === filter ? 'active' : ''} onClick={() => setRecordFilter(filter)}>{filter === '검진' ? '건강검진' : filter === '측정' ? '건강 측정' : filter}</button>)}</div><label className="record-search"><span>⌕</span><input aria-label="건강 기록 검색" placeholder="기록 검색" value={recordSearch} onChange={(event) => setRecordSearch(event.target.value)} /></label></section>
           <section className="records-summary"><b>{visibleRecords.length}</b>개의 기록</section>
           <section className="records-table" aria-label="건강 기록 목록">{visibleRecords.length ? visibleRecords.map((record) => <article className="records-item" key={record.id}><span className={`record-icon ${record.category === '검진' ? 'check' : record.category === '측정' ? 'heart' : record.category === '식사' ? 'meal' : 'other'}`}>{record.category === '검진' ? '✓' : record.category === '측정' ? '♡' : record.category === '식사' ? '⌁' : '＋'}</span><div className="records-item-copy"><div><span className="record-category">{record.category === '검진' ? '건강검진' : record.category === '측정' ? '건강 측정' : record.category}</span><time>{record.date}</time></div><h2>{record.title}</h2><p>{record.details}</p></div><div className="record-item-actions"><button onClick={() => editRecord(record)}>수정</button><button onClick={() => deleteRecord(record.id)}>삭제</button></div></article>) : <div className="records-empty"><span>▤</span><b>조건에 맞는 기록이 없어요</b><p>검색어나 기록 종류를 바꿔보세요.</p></div>}</section>
